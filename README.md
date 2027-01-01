@@ -2,7 +2,7 @@
 
 A personal web app that transfers music between Spotify, YouTube Music and Apple Music, and saves your playlists and likes in a database.
 
-> **Status: planning.** The features below are the plan. There is no app to run yet.
+> **Status: planning.** The features below are the plan. The database is designed, and there is no app to run yet.
 
 It is a private, non-commercial project for two people. For now it runs only on one PC.
 
@@ -66,12 +66,12 @@ Two more limits affect the design:
 ## How it will run
 
 - **App:** a web app running locally on one PC. Automatic syncs run only while the app is open.
-- **Database:** PostgreSQL, hosted on [Neon](https://neon.com). A first design is drafted.
+- **Database:** PostgreSQL, hosted on [Neon](https://neon.com). The tables and queries are in the [database](database/README.md) folder.
 - **Secrets:** account tokens, API keys and the database address must never be committed to this repository.
 
 ## Roadmap
 
-1. Finish the database design and create the tables.
+1. Create the database tables on Neon.
 2. Build the three profiles and connect Spotify and YouTube Music.
 3. Save and view playlists and likes, with CSV and Excel downloads.
 4. Transfer music, with a screen to fix songs that were not found.
