@@ -24,6 +24,9 @@ WHERE p.id = i.playlist_id AND p.expires_at <= now();
 
 -- name: blank_expired_synced_playlists
 -- Playlists used by a sync keep their row, so the sync itself is not lost.
+WITH covers AS (
+  DELETE FROM playlist_covers pc USING playlists p WHERE p.id = pc.playlist_id AND p.expires_at <= now()
+)
 UPDATE playlists p
 SET name = 'Needs refresh', description = NULL, owner_id = NULL, owner_name = NULL,
     cover_url = NULL, platform_url = NULL, platform_version = NULL, item_count = NULL, extra = '{}'

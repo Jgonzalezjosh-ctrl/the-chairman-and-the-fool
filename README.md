@@ -30,6 +30,7 @@ It is a private, non-commercial project for two people. It runs on one PC, and i
 - Transfer the whole playlist or only selected songs.
 - Keep the original order or invert it.
 - Choose where likes go: only saved in the database, or also sent to another platform.
+- Playlist covers are saved with the playlist. A "Copy the cover too" box copies the cover to the new playlist, where the platform allows it.
 
 ### Songs that were not found
 

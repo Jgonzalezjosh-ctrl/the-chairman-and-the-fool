@@ -201,6 +201,14 @@ CREATE INDEX playlists_expires_idx ON playlists (expires_at);
 -- Liked songs are stored as one special playlist per connection.
 CREATE UNIQUE INDEX playlists_one_likes_idx ON playlists (connection_id) WHERE kind = 'likes';
 
+-- A cover is part of a saved copy, so it goes when the copy expires or is deleted.
+CREATE TABLE playlist_covers (
+  playlist_id  bigint PRIMARY KEY REFERENCES playlists ON DELETE CASCADE,
+  image        bytea NOT NULL CHECK (octet_length(image) <= 262144), -- a square JPEG
+  hash         text NOT NULL,
+  updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE playlist_items (
   id               bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   playlist_id      bigint NOT NULL REFERENCES playlists ON DELETE CASCADE,
@@ -233,6 +241,8 @@ CREATE TABLE sync_rules (
   update_mode        text NOT NULL CHECK (update_mode IN ('add_new','match_order')),
   is_reversed        boolean NOT NULL DEFAULT false,
   remove_missing     boolean NOT NULL DEFAULT false,  -- also remove songs that left the source?
+  copy_cover         boolean NOT NULL DEFAULT false,
+  cover_hash         text,                  -- the cover it sent last
   time_zone          text NOT NULL DEFAULT 'UTC',
   is_enabled         boolean NOT NULL DEFAULT true,
   next_run_at        timestamptz NOT NULL,
@@ -269,6 +279,9 @@ CREATE TABLE transfers (
   remove_missing       boolean NOT NULL DEFAULT false,
   to_kind              text NOT NULL DEFAULT 'playlist' CHECK (to_kind IN ('playlist','likes')),
   selected_only        boolean NOT NULL DEFAULT false,
+  copy_cover           boolean NOT NULL DEFAULT false,
+  cover_status         text CHECK (cover_status IN ('copied', 'unchanged', 'failed')),
+  cover_error          text,
   status               text NOT NULL DEFAULT 'queued'
                        CHECK (status IN ('queued','running','waiting_for_quota','done_with_errors',
                                          'done','failed','cancelled')),

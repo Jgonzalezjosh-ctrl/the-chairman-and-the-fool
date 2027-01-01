@@ -1,4 +1,5 @@
 import { openConnection } from './connections.js';
+import { saveCover } from './covers.js';
 import { db, isDatabaseDown, transaction } from './db.js';
 import { AppError, PauseError, PlatformError } from './errors.js';
 import { holdsLease } from './lease.js';
@@ -6,6 +7,7 @@ import { refreshPlaylist, saveLikes, savePlaylistInfo, saveTracks } from './libr
 import { songIdFromLink } from './links.js';
 import { ACCEPT, rankMatches, scoreMatch, searchTerms } from './matching.js';
 import { planChanges } from './ordering.js';
+import { canSetCover } from './platforms/index.js';
 
 const cancelled = new Set();
 export const cancelRunning = (id) => cancelled.add(id);
@@ -28,12 +30,15 @@ async function sourceSong(trackId) {
 
 // --- Starting ---
 
-export async function createTransfer(profileId, { playlistId, platformId, destination, toPlaylistId, reversed, itemIds }) {
+export async function createTransfer(profileId, { playlistId, platformId, destination, toPlaylistId, reversed, itemIds, copyCover }) {
   const playlist = await db.one('get_playlist', playlistId, profileId);
   if (!playlist) throw new AppError('This playlist is not available.', 404);
   const connection = await db.one('get_active_connection', profileId, platformId);
   if (!connection) throw new AppError('Connect this platform first.');
   if (connection.id === playlist.connection_id) throw new AppError('Choose a different platform than the one the playlist is on.');
+
+  copyCover &&= destination !== 'likes' && playlist.kind === 'playlist';
+  if (copyCover && !canSetCover(platformId, connection.scopes)) throw new AppError('Sign in to this platform again under Connections, so that the app may set covers.');
 
   let target = null;
   if (destination === 'likes') target = await saveLikes(connection.id, platformId);
@@ -53,7 +58,7 @@ export async function createTransfer(profileId, { playlistId, platformId, destin
     }
     const row = await tx.one('start_transfer', profileId, playlistId, connection.id, target,
       destination === 'new' ? 'new_playlist' : 'add_new', destination === 'likes' ? false : Boolean(reversed),
-      false, destination === 'likes' ? 'likes' : 'playlist', Boolean(itemIds));
+      false, destination === 'likes' ? 'likes' : 'playlist', Boolean(itemIds), Boolean(copyCover));
     await tx.rows('add_transfer_songs', row.id, itemIds ?? null);
     return row.id;
   });
@@ -127,10 +132,35 @@ class Run {
       await this.eachChunk(this.t.to_kind === 'likes' ? 'next_songs_to_like' : 'next_songs_to_send', (songs) => this.send(songs));
       await this.removeMissing();
     }
+    await this.copyCover();
     if (this.t.to_playlist_id) {
       // The songs are sent, so a problem with the saved copy is not a reason to report a failure.
       await refreshPlaylist(this.t.to_playlist_id, this.api)
         .catch((error) => console.error('The saved copy was not refreshed:', error.message));
+    }
+  }
+
+  // The songs are already there, so a refused cover is noted and the transfer still ends well.
+  async copyCover() {
+    if (!this.t.copy_cover || this.t.cover_status || this.t.to_kind === 'likes' || !this.t.to_playlist_id) return;
+    stopIfCancelled(this.t.id);
+    const note = (status, problem, hash) => db.rows('note_cover', this.t.id, status, problem ?? null, hash ?? null);
+    const from = await db.one('cover_to_copy', this.t.id);
+    // Playlists saved by an older version of the app have only the link to their cover.
+    const cover = from?.image ? from : from?.cover_url && await saveCover(from.playlist_id, from.cover_url);
+    if (!cover) { await note('failed', 'The original has no cover that could be read. Update it from the platform and try again.'); return; }
+    if (cover.hash === from.sent_hash) { await note('unchanged'); return; }
+    try {
+      await this.api.setCover(this.t.to_platform_playlist_id, cover.image);
+      await note('copied', null, cover.hash);
+    } catch (error) {
+      // A used-up daily limit is worth waiting for. Anything shorter would hold up a finished transfer.
+      if (error instanceof PauseError && error.resumeAt - Date.now() > 20 * 60_000) throw error;
+      if (!(error instanceof PauseError) && !(error instanceof PlatformError)) throw error;
+      console.error(`Transfer ${this.t.id}: the cover was refused:`, error.message);
+      await note('failed', error.status === 403
+        ? (this.toPlatform === 'youtube' ? 'YouTube does not let this channel set its own covers. Check that its phone number is verified on YouTube.' : 'Spotify did not allow it. Only the owner of a playlist can change its cover.')
+        : error.message);
     }
   }
 

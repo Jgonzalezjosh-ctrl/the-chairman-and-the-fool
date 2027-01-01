@@ -41,7 +41,9 @@ async function library() {
   return [head('Library', add), [...groups].map(([platform, items]) => el('section', {}, el('h2', {}, platform),
     el('div', { cls: 'grid' }, items.map((p) => tile(p, p.is_shared && 'Shared')))))];
 }
-const tile = (p, extra) => el('a', { cls: 'tile', href: `#/playlist/${p.id}` }, cover(p.cover_url, p.kind === 'likes'),
+// The saved cover, or the platform's own one for playlists saved by an older version.
+const coverOf = (p) => cover(p.cover_hash ? `/api${base()}/playlists/${p.id}/cover?v=${p.cover_hash}` : p.cover_url, p.kind === 'likes');
+const tile = (p, extra) => el('a', { cls: 'tile', href: `#/playlist/${p.id}` }, coverOf(p),
   el('b', {}, p.name), el('span', { cls: 'soft small' }, plural(p.saved_songs, 'song'), extra && ` · ${extra}`));
 
 async function saveMore() {
@@ -78,7 +80,7 @@ async function playlist(id) {
     },
   });
   return [
-    el('div', { cls: 'album' }, cover(p.cover_url, p.kind === 'likes'), el('div', {},
+    el('div', { cls: 'album' }, coverOf(p), el('div', {},
       el('p', { cls: 'soft small' }, p.platform, !p.is_mine && ` · ${p.profile_name}`), el('h1', {}, p.name),
       el('p', { cls: 'soft' }, `${plural(p.songs.length, 'song')} · Saved ${when(p.fetched_at)}`),
       el('div', { cls: 'row' }, button('Transfer', () => openTransfer(p), 'main'), button('Sync automatically', () => openSync(p)), file('xlsx', 'Excel'), file('csv', 'CSV')),
@@ -116,6 +118,9 @@ async function transfer(id) {
     el('p', {}, status(STATUS[t.status]), el('span', { cls: 'soft' }, ` · ${names[t.from_platform_id]} to ${names[t.to_platform_id]}${t.is_reversed ? ' · Inverted order' : ''}`)),
     isActive(t) && el('p', {}, el('progress', { max: t.total || 1, value: done, 'aria-label': 'Progress' }), el('span', { cls: 'soft small' }, `${done} of ${t.total}`)),
     (t.error || paused) && el('div', { cls: 'note' }, t.error, paused && ` It continues by itself after ${when(t.resume_after)}${app.isWeb ? ', the next time the app wakes up' : ', while the app is open'}.`),
+    t.cover_status === 'copied' && el('p', { cls: 'soft' }, 'The cover was copied too.'),
+    t.cover_status === 'failed' && el('div', { cls: 'note row' }, el('span', { cls: 'grow' }, `The cover was not copied. ${t.cover_error}`),
+      !isActive(t) && button('Try the cover again', async () => { await call('POST', `${base()}/transfers/${id}/cover`); await render(); })),
     el('p', { cls: 'soft' }, counts(t) || (isActive(t) ? '' : 'Every song was already there.')),
     el('ol', { cls: 'songs result' }, t.songs.map((s) => el('li', {}, el('span', { cls: 'num' }, s.number),
       el('div', { cls: 'grow' }, el('div', { cls: 'cut' }, s.title ?? 'Unknown song'), el('div', { cls: 'soft small cut' }, s.artist ?? '')),
@@ -152,7 +157,7 @@ async function syncs() {
   const act = (method, path, body, text) => async () => { await call(method, `${base()}/syncs/${path}`, body); if (text) toast(text); await render(); };
   return [head('Automatic syncs'), el('p', { cls: 'soft' }, app.isWeb ? 'The app wakes up every two hours and runs the syncs that are due.' : 'Syncs run while the app is open. One that was missed runs the next time you open it.'),
     el('div', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.playlist),
-      el('div', { cls: 'soft small' }, `${names[s.from_platform]} to ${names[s.to_platform]}${s.to_kind === 'likes' ? ' likes' : ''} · ${FREQUENCY[s.frequency]} · ${order(s)}${s.remove_missing ? ' · Also removes songs' : ''}`),
+      el('div', { cls: 'soft small' }, `${names[s.from_platform]} to ${names[s.to_platform]}${s.to_kind === 'likes' ? ' likes' : ''} · ${FREQUENCY[s.frequency]} · ${order(s)}${s.remove_missing ? ' · Also removes songs' : ''}${s.copy_cover ? ' · Copies the cover' : ''}`),
       el('div', { cls: 'small' }, s.is_enabled ? `Next: ${when(s.next_run_at)}` : 'Paused', s.last_status && ` · Last: ${STATUS[s.last_status][0]}`), s.problem && el('div', { cls: 'error small' }, s.problem)),
     el('div', { cls: 'row' }, s.is_enabled && button('Sync now', act('POST', `${s.id}/run`, null, 'The sync is starting')), button('Change', () => openSync(null, s)),
       button(s.is_enabled ? 'Pause' : 'Resume', act('PATCH', s.id, { enabled: !s.is_enabled })),

@@ -6,7 +6,7 @@ SELECT id, profile_id, platform_id, status, scopes, sign_in_again_by FROM connec
 
 -- name: get_active_connection
 -- $1 profile, $2 platform
-SELECT id, profile_id, platform_id FROM connections
+SELECT id, profile_id, platform_id, scopes FROM connections
 WHERE profile_id = $1::bigint AND platform_id = $2::text AND status = 'active';
 
 -- name: any_active_connection
@@ -84,6 +84,7 @@ DELETE FROM album_artists WHERE album_id = ANY ($1::bigint[]);
 -- name: get_playlist
 -- $1 playlist, $2 profile that is looking. No row if it is neither theirs nor shared.
 SELECT p.id, p.connection_id, p.platform_playlist_id, p.kind, p.name, p.description, p.cover_url,
+       (SELECT hash FROM playlist_covers WHERE playlist_id = p.id) AS cover_hash,
        p.platform_url, p.is_shared, p.can_edit, p.fetched_at, p.expires_at, c.platform_id,
        pl.name AS platform, c.status AS connection_status, c.profile_id AS owner_profile_id,
        o.name AS profile_name, c.profile_id = $2::bigint AS is_mine,
@@ -121,7 +122,7 @@ UPDATE transfers SET status = 'queued' WHERE status = 'running';
 -- $1 transfer
 SELECT t.id, t.profile_id, t.from_platform_id, t.to_platform_id, t.to_connection_id,
        t.from_playlist_id, t.to_playlist_id, t.playlist_name, t.sync_rule_id, t.update_mode,
-       t.is_reversed, t.remove_missing, t.to_kind, t.status, t.error, t.resume_after, t.created_at,
+       t.is_reversed, t.remove_missing, t.to_kind, t.copy_cover, t.cover_status, t.cover_error, t.status, t.error, t.resume_after, t.created_at,
        t.finished_at, d.platform_playlist_id AS to_platform_playlist_id, d.name AS to_name,
        d.platform_url AS to_url
 FROM transfers t LEFT JOIN playlists d ON d.id = t.to_playlist_id

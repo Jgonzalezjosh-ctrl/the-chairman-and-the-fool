@@ -21,12 +21,15 @@ const DAILY = new Set(['quotaExceeded', 'dailyLimitExceeded', 'dailyLimitExceede
 const BUSY = new Set(['rateLimitExceeded', 'userRateLimitExceeded']);
 
 // One request to a platform. Waits out short limits, and throws PauseError for long ones.
-export async function request(platformName, url, { method = 'GET', headers = {}, query, body } = {}) {
+export async function request(platformName, url, { method = 'GET', headers = {}, query, body, type } = {}) {
   const target = new URL(url);
   for (const [k, v] of Object.entries(query ?? {})) if (v != null) target.searchParams.set(k, v);
   const options = { method, headers: { ...headers } };
   if (body instanceof URLSearchParams) options.body = body;
-  else if (body) {
+  else if (type) { // sent as it is, such as a picture
+    options.body = body;
+    options.headers['content-type'] = type;
+  } else if (body) {
     options.body = JSON.stringify(body);
     options.headers['content-type'] = 'application/json';
   }

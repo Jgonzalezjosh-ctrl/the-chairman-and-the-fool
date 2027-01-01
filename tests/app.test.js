@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { PREMADE } from '../public/js/themes.js';
 import pg from 'pg';
+import sharp from 'sharp';
 import { fakePlatforms } from './fake-platforms.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -90,7 +91,9 @@ test('only this PC and the app itself can use it', { skip }, async () => {
 
 test('a database from before is updated when the app starts, and keeps its profiles', { skip }, async () => {
   await stopApp();
-  await sql.query(`DROP TABLE profile_themes, themes; ALTER TABLE profiles DROP CONSTRAINT profiles_slot_check;
+  await sql.query(`DROP TABLE profile_themes, themes, playlist_covers;
+    ALTER TABLE transfers DROP COLUMN copy_cover, DROP COLUMN cover_status, DROP COLUMN cover_error;
+    ALTER TABLE sync_rules DROP COLUMN copy_cover, DROP COLUMN cover_hash; ALTER TABLE profiles DROP CONSTRAINT profiles_slot_check;
     ALTER TABLE profiles ADD CHECK (slot BETWEEN 1 AND 3); INSERT INTO profiles (slot, name) VALUES (1, 'Kept')`);
   await startApp();
   await stopApp();
@@ -213,6 +216,76 @@ test('themes: a premade one, or one of your own', { skip }, async () => {
   await call('DELETE', `/profiles/${p1}/themes/${id}`);
   const after = await mine();
   assert.deepEqual([after.theme, after.theme_id, after.theme_colors], ['poets', null, null]);
+});
+
+test('covers are saved, and copied when the person wants it', { skip }, async () => {
+  const wide = await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#336699' } }).png().toBuffer();
+  fake.images.set('blue', wide);
+  fake.spotify.playlists.get('mix').image = `${fake.url}/image/blue`;
+  const mix = await find(p1, 'Road Mix');
+  await call('POST', `/profiles/${p1}/playlists/${mix.id}/refresh`);
+  const { cover_hash: hash } = await find(p1, 'Road Mix');
+  assert.ok(hash);
+  const saved = await fetch(`${origin}/api/profiles/${p1}/playlists/${mix.id}/cover`);
+  assert.equal(saved.headers.get('content-type'), 'image/jpeg');
+  const size = await sharp(Buffer.from(await saved.arrayBuffer())).metadata();
+  assert.deepEqual([size.width, size.height, size.format], [640, 640, 'jpeg']);
+  assert.equal((await fetch(`${origin}/api/profiles/${p2}/playlists/${mix.id}/cover`)).status, 404);
+
+  const plain = await transfer(p1, { playlistId: mix.id });
+  assert.equal(plain.cover_status, null);
+  assert.ok(!fake.covers.has(plain.to_platform_playlist_id));
+  const t = await transfer(p1, { playlistId: mix.id, copyCover: true });
+  assert.equal(t.cover_status, 'copied');
+  assert.equal((await sharp(fake.covers.get(t.to_platform_playlist_id)).metadata()).width, 640);
+
+  // A channel that may not set covers still gets its songs, and the cover can be tried again.
+  fake.noCovers = true;
+  const refused = await transfer(p1, { playlistId: mix.id, copyCover: true });
+  assert.deepEqual([refused.cover_status, copyOf(refused)], ['failed', copyOf(t)]);
+  assert.match(refused.cover_error, /phone number/);
+  fake.noCovers = false;
+  await call('POST', `/profiles/${p1}/transfers/${refused.id}/cover`);
+  await until(async () => (await ended(p1, refused.id)).cover_status === 'copied', 'the cover');
+  assert.equal(copyOf(refused), copyOf(t));
+
+  // The other way: Spotify, and a playlist that has a cover already.
+  const old = await find(p1, 'Old one');
+  assert.equal(fake.covers.size, 2);
+  await sql.query('INSERT INTO playlist_covers (playlist_id, image, hash) SELECT $1, image, hash FROM playlist_covers WHERE playlist_id = $2 ON CONFLICT DO NOTHING', [old.id, mix.id]);
+  const back = await transfer(p1, { playlistId: old.id, platform: 'spotify', copyCover: true });
+  assert.equal(back.cover_status, 'copied');
+  assert.equal((await sharp(fake.covers.get(back.to_platform_playlist_id)).metadata()).format, 'jpeg');
+
+  await call('DELETE', `/profiles/${p1}/playlists/${back.to_playlist_id}`); // later tests look for the original by name
+
+  // An account connected before covers existed needs a new sign-in first.
+  await sql.query("UPDATE connections SET scopes = array_remove(scopes, 'ugc-image-upload')");
+  assert.equal((await call('GET', `/profiles/${p1}/connections`)).find((c) => c.platform_id === 'spotify').can_set_cover, false);
+  await call('POST', `/profiles/${p1}/transfers`, { platform: 'spotify', destination: 'new', playlistId: old.id, copyCover: true }, 400);
+  fake.spotify.playlists.get('mix').image = undefined;
+});
+
+test('a sync sends the cover only when it changed', { skip }, async () => {
+  const colour = (background) => sharp({ create: { width: 300, height: 300, channels: 3, background } }).jpeg().toBuffer();
+  fake.images.set('one', await colour('#aa0000'));
+  fake.add('spotify', 'pic', 'Pictured', ['a', 'b']);
+  fake.spotify.playlists.get('pic').image = `${fake.url}/image/one`;
+  await save(p1, 'spotify', ['pic']);
+  const { id } = await call('POST', `/profiles/${p1}/syncs`, { platform: 'youtube', destination: 'playlist', playlistId: (await find(p1, 'Pictured')).id, frequency: 'daily', order: 'same', copyCover: true }, 201);
+  const last = async () => (await sql.query('SELECT id, status, cover_status, to_playlist_id FROM transfers WHERE sync_rule_id = $1 ORDER BY id DESC LIMIT 1', [id])).rows[0];
+  const run = async (expected) => {
+    const before = (await last())?.id;
+    if (before) await call('POST', `/profiles/${p1}/syncs/${id}/run`);
+    await until(async () => { const t = await last(); return t && t.id !== before && t.status === 'done'; }, 'the sync');
+    assert.equal((await last()).cover_status, expected);
+  };
+  await run('copied');
+  await run('unchanged');
+  fake.images.set('one', await colour('#00aa00'));
+  await run('copied'); // replaces the cover that is there
+  await call('DELETE', `/profiles/${p1}/syncs/${id}`);
+  fake.spotify.playlists.delete('pic');
 });
 
 test('other profiles see and copy a playlist only while it is shared', { skip }, async () => {

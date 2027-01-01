@@ -51,6 +51,7 @@ Then add a profile, connect its accounts, and choose which playlists to save. To
 
 - **Signing in again:** Spotify sign-ins last six months. Google sign-ins last seven days while the Google app is in "Testing". The app shows the date and a **Sign in again** button, and paused transfers continue after it.
 - **YouTube's daily limits:** 100 searches and about 200 added songs a day, shared by everyone. A long transfer to YouTube Music pauses and continues the next day while the app is open. Songs the app already matched need no new search.
+- **Covers:** an account connected before covers were added has to sign in to Spotify once more, because Spotify asks for an extra permission. YouTube may refuse covers until the channel's phone number is verified at <https://www.youtube.com/verify>. The songs are copied either way.
 - **Syncs** run only while the app is open. One that was missed runs the next time it opens.
 - **Saved copies** are refreshed while an account is connected. Spotify and YouTube do not allow old copies to be kept, so a copy that could not be refreshed in time is deleted (7 days for Spotify, 28 for YouTube). Open the app at least once a week. Your playlists on the platforms are never affected.
 

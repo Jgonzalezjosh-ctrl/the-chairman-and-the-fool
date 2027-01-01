@@ -6,7 +6,7 @@ export function fakePlatforms(songs) {
   const fake = {
     spotify: { playlists: new Map(), likes: [], searches: 0 },
     youtube: { playlists: new Map(), likes: [], searches: 0, searchLimit: 100 },
-    refuse: new Set(), refreshes: 0, signInEnded: false, calls: [],
+    refuse: new Set(), images: new Map(), covers: new Map(), noCovers: false, scope: undefined, refreshes: 0, signInEnded: false, calls: [],
   };
   let next = 1;
   const spotifyTrack = (s) => ({
@@ -49,6 +49,12 @@ export function fakePlatforms(songs) {
       const isrc = /^isrc:(.+)/.exec(q.q)?.[1];
       return { tracks: { items: songs.filter((s) => s.spotify !== false && (isrc ? s.isrc === isrc : fits(q.q, `${s.title} ${s.artist}`))).slice(0, 10).map(spotifyTrack) } };
     }
+    const [, pictured] = /^\/playlists\/([^/]+)\/images$/.exec(path) ?? [];
+    if (pictured) {
+      if (body.length > 256 * 1024 || body.type !== 'image/jpeg') throw fail(400, undefined, 'Bad image');
+      fake.covers.set(pictured, Buffer.from(body.toString(), 'base64'));
+      return null;
+    }
     const [, id, items] = /^\/playlists\/([^/]+)(\/items)?$/.exec(path) ?? [];
     const p = S.playlists.get(id);
     if (!p) throw fail(404, undefined, 'Not found');
@@ -78,6 +84,17 @@ export function fakePlatforms(songs) {
       Y.searches++;
       return { items: songs.filter((s) => s.youtube && fits(q.q, `${s.youtube.title ?? s.title} ${s.artist}`)).slice(0, 10).map((s) => ({ id: { videoId: `y-${s.key}` } })) };
     }
+    if (path === '/playlistImages') {
+      if (method === 'GET') return { items: fake.covers.has(q.parent) ? [{ id: `hero-${q.parent}`, snippet: { playlistId: q.parent, type: 'hero' } }] : [] };
+      if (fake.noCovers) throw fail(403, 'forbidden', 'Not eligible');
+      const start = body.indexOf('\r\n\r\n') + 4;
+      const info = JSON.parse(body.subarray(start, body.indexOf('\r\n--', start)).toString());
+      const picture = body.subarray(body.indexOf('\r\n\r\n', start) + 4, body.lastIndexOf('\r\n--'));
+      const to = method === 'PUT' ? info.id.slice(5) : info.snippet.playlistId;
+      if (method === 'POST' && fake.covers.has(to)) throw fail(409, 'imageTypeAlreadyExists');
+      fake.covers.set(to, Buffer.from(picture));
+      return {};
+    }
     if (path === '/playlistItems' && method === 'GET') {
       const list = q.playlistId === 'LL' ? Y.likes.map((key) => ({ key, item: `l${key}` })) : Y.playlists.get(q.playlistId)?.items;
       if (!list) throw fail(404, 'playlistNotFound');
@@ -94,12 +111,15 @@ export function fakePlatforms(songs) {
   }
 
   const server = createServer(async (req, res) => {
-    let text = '';
-    for await (const part of req) text += part;
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    const raw = Object.assign(Buffer.concat(parts), { type: req.headers['content-type'] });
+    const text = raw.toString();
     const url = new URL(req.url, 'http://x');
     const q = Object.fromEntries(url.searchParams);
     const send = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(data == null ? '' : JSON.stringify(data)); };
     const [, platform, rest] = /^\/(spotify|youtube)(\/.*)$/.exec(url.pathname) ?? [];
+    if (url.pathname.startsWith('/image/')) { const image = fake.images.get(url.pathname.slice(7)); res.writeHead(image ? 200 : 404); return res.end(image); }
     if (rest === '/authorize' || rest === '/auth') { res.writeHead(302, { location: `${q.redirect_uri}?code=x&state=${q.state}` }); return res.end(); }
     if (rest === '/token' || rest === '/api/token') {
       const form = new URLSearchParams(text);
@@ -107,13 +127,13 @@ export function fakePlatforms(songs) {
         fake.refreshes++;
         if (fake.signInEnded) return send(400, { error: 'invalid_grant', error_description: 'Refresh token expired' });
       }
-      return send(200, { access_token: `token-${platform}-${next++}`, refresh_token: 'refresh', expires_in: 3600, ...(platform === 'youtube' ? { refresh_token_expires_in: 604800 } : {}) });
+      return send(200, { access_token: `token-${platform}-${next++}`, refresh_token: 'refresh', expires_in: 3600, scope: platform === 'spotify' ? fake.scope : undefined, ...(platform === 'youtube' ? { refresh_token_expires_in: 604800 } : {}) });
     }
     if (rest === '/revoke') return send(200, {});
     if (!req.headers.authorization?.startsWith(`Bearer token-${platform}-`) || fake.expired === req.headers.authorization) return send(401, { error: { message: 'Bad token' } });
     fake.lastToken = req.headers.authorization;
     fake.calls.push(`${platform} ${req.method} ${rest}`);
-    try { return send(200, (platform === 'spotify' ? spotify : youtube)(req.method, rest, q, text ? JSON.parse(text) : null)); } catch (error) {
+    try { return send(200, (platform === 'spotify' ? spotify : youtube)(req.method, rest, q, !text ? null : /json/.test(raw.type) ? JSON.parse(text) : raw)); } catch (error) {
       if (!error.status) console.error(error);
       return send(error.status ?? 500, { error: { message: error.message, errors: error.reason && [{ reason: error.reason }] } });
     }
@@ -123,7 +143,7 @@ export function fakePlatforms(songs) {
   fake.env = () => ({
     SPOTIFY_ACCOUNTS_URL: `${fake.url}/spotify`, SPOTIFY_API_URL: `${fake.url}/spotify`, SPOTIFY_CLIENT_ID: 'id',
     GOOGLE_AUTH_URL: `${fake.url}/youtube/auth`, GOOGLE_TOKEN_URL: `${fake.url}/youtube/token`, GOOGLE_REVOKE_URL: `${fake.url}/youtube/revoke`,
-    YOUTUBE_API_URL: `${fake.url}/youtube`, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret',
+    YOUTUBE_UPLOAD_URL: `${fake.url}/youtube`, YOUTUBE_API_URL: `${fake.url}/youtube`, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret',
   });
   return fake;
 }

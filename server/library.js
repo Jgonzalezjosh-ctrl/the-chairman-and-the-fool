@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { openConnection } from './connections.js';
+import { saveCover } from './covers.js';
 import { db, transaction } from './db.js';
 import { AppError, PauseError } from './errors.js';
 
@@ -43,7 +44,7 @@ export async function savePlaylist(connectionId, platformId, api, playlist, onPr
   const tracks = await saveTracks(platformId, items.map((i) => i.track).filter(Boolean));
   const cover = playlist.coverUrl ?? items.find((i) => i.track?.album?.coverUrl)?.track.album.coverUrl
     ?? items.find((i) => i.track?.extra?.cover)?.track.extra.cover;
-  return transaction(async (tx) => {
+  const saved = await transaction(async (tx) => {
     const { id } = await savePlaylistRow(tx, connectionId, { ...playlist, coverUrl: cover, itemCount: items.length });
     await tx.rows('clear_playlist_items', id);
     await tx.rows('save_playlist_items', id, JSON.stringify(items.map((i) => ({
@@ -52,6 +53,8 @@ export async function savePlaylist(connectionId, platformId, api, playlist, onPr
     }))));
     return id;
   });
+  if (playlist.kind === 'playlist') await saveCover(saved, cover);
+  return saved;
 }
 
 export const savePlaylistInfo = (connectionId, playlist) => savePlaylistRow(db, connectionId, playlist);

@@ -2,12 +2,12 @@
 -- It only reads. It changes nothing.
 SELECT what, expected, found, CASE WHEN expected = found THEN 'OK' ELSE 'PROBLEM' END AS result
 FROM (
-  SELECT 1 AS n, 'Tables' AS what, 21 AS expected, count(*)::int AS found
+  SELECT 1 AS n, 'Tables' AS what, 22 AS expected, count(*)::int AS found
   FROM information_schema.tables
   WHERE table_schema = 'public' AND table_type = 'BASE TABLE' AND table_name IN (
     'profiles', 'profile_pictures', 'themes', 'profile_themes', 'platforms', 'connections', 'connection_tokens', 'songs',
     'platform_albums', 'platform_artists', 'platform_tracks', 'track_artists', 'album_artists',
-    'song_links', 'manual_matches', 'playlists', 'playlist_items', 'sync_rules', 'transfers',
+    'song_links', 'manual_matches', 'playlists', 'playlist_covers', 'playlist_items', 'sync_rules', 'transfers',
     'transfer_items', 'match_candidates')
   UNION ALL
   SELECT 2, 'Platforms', 3, count(*)::int FROM platforms

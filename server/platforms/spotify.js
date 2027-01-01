@@ -12,13 +12,14 @@ export const spotify = {
   name: 'Spotify',
   scopes: ['playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private',
     'playlist-modify-public', 'user-library-read', 'user-library-modify'],
+  coverScope: 'ugc-image-upload',
   isConfigured: () => Boolean(s.clientId),
 
   signInUrl({ state, challenge, redirectUri }) {
     const url = new URL(`${s.accounts}/authorize`);
     url.search = new URLSearchParams({
       client_id: s.clientId, response_type: 'code', redirect_uri: redirectUri, state,
-      scope: this.scopes.join(' '), code_challenge_method: 'S256', code_challenge: challenge,
+      scope: [...this.scopes, this.coverScope].join(' '), code_challenge_method: 'S256', code_challenge: challenge,
       show_dialog: 'true', // lets each profile pick its own account
     });
     return url.href;
@@ -172,6 +173,10 @@ class SpotifyClient {
   async createPlaylist(name, description) {
     const p = await this.call('POST', '/me/playlists', { body: { name, description, public: false } });
     return this.toPlaylist(p, await this.me());
+  }
+
+  setCover(playlistId, jpeg) {
+    return this.call('PUT', `/playlists/${playlistId}/images`, { body: jpeg.toString('base64'), type: 'image/jpeg' });
   }
 
   insert(playlistId, trackIds, index) {

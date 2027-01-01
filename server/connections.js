@@ -37,7 +37,7 @@ export async function finishSignIn(platformId, { state, code, error }) {
 
   const platform = getPlatform(platformId);
   const tokens = await platform.exchangeCode({ code, verifier, redirectUri: redirectUri(platformId) });
-  const scopes = (tokens.scope ?? platform.scopes.join(' ')).split(' ');
+  const scopes = tokens.scope?.split(' ') ?? [...platform.scopes, platform.coverScope].filter(Boolean);
   if (platform.scopes.some((scope) => !scopes.includes(scope))) {
     throw new AppError(`${platform.name} did not give the app all the permissions it needs. Please connect again and allow them all.`);
   }
