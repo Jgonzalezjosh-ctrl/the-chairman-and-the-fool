@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { config } from './config.js';
 import { disconnect, finishSignIn, getPlatform, openConnection, startSignIn } from './connections.js';
 import { db } from './db.js';
 import { AppError } from './errors.js';
@@ -35,6 +36,7 @@ api.param('id', (req, res, next, value) => { req.itemId = id(value); next(); });
 
 // --- Profiles ---
 api.get('/state', async (req, res) => res.json({
+  isWeb: config.isWeb,
   profiles: await db.rows('list_profiles'),
   configured: Object.fromEntries(Object.values(platforms).map((p) => [p.id, p.isConfigured()])),
 }));
@@ -176,6 +178,12 @@ api.post('/profiles/:p/transfers/:id/retry', async (req, res) => {
 });
 
 // --- Songs that were not found ---
+api.get('/profiles/:p/left-out', async (req, res) => res.json(await db.rows('list_left_out', req.profile)));
+api.post('/profiles/:p/left-out/:id/retry', async (req, res) => {
+  found(await db.one('retry_skipped_song', req.itemId, req.profile),
+    'This song cannot be tried from here. If it belongs to a sync, open the latest run of that sync.');
+  res.json({});
+});
 api.get('/profiles/:p/fixes', async (req, res) => res.json(await db.rows('list_songs_to_fix', req.profile)));
 const getFix = async (req) => found(await db.one('get_item_to_fix', req.itemId, req.profile), 'This song does not need fixing anymore.');
 api.get('/profiles/:p/fixes/:id', async (req, res) => res.json({
@@ -183,7 +191,7 @@ api.get('/profiles/:p/fixes/:id', async (req, res) => res.json({
 }));
 api.post('/profiles/:p/fixes/:id/search', async (req, res) => {
   const text = String(req.body?.text ?? '').trim();
-  if (!text) throw new AppError('Write what to search for.');
+  if (!text) throw new AppError('Write what to search for, or paste a link.');
   await searchForFix(req.itemId, req.profile, text);
   res.json(await db.rows('list_suggestions', req.itemId));
 });

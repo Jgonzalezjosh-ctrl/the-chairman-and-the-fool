@@ -23,7 +23,7 @@ export function dialogs({ app, base, names, reload }) {
     openDialog({
       title: profile ? 'Your profile' : 'New profile', save: 'Save',
       body: [el('p', {}, el('label', { cls: 'label', for: 'name' }, 'Name'), name), el('p', {}, el('label', { cls: 'label', for: 'picture' }, 'Picture (optional)'), file),
-        profile && el('div', { cls: 'row' }, button('Switch profile', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), button('Delete profile', remove, 'plain'))],
+        profile && el('div', { cls: 'row' }, button('Switch profile', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), app.isWeb && button('Sign out', async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; }), button('Delete profile', remove, 'plain'))],
       onSave: async () => {
         const picture = file.files[0] && await shrink(file.files[0]);
         const saved = profile ? await call('PATCH', `/profiles/${profile.id}`, { name: name.value }) : await call('POST', '/profiles', { name: name.value });
@@ -152,17 +152,17 @@ export function dialogs({ app, base, names, reload }) {
   async function openFix(itemId) {
     const item = await call('GET', `${base()}/fixes/${itemId}`);
     const results = el('div', { cls: 'list' });
-    const text = el('input', { type: 'text', id: 'search', value: `${item.artist ?? ''} ${item.title ?? ''}`.trim() });
+    const text = el('input', { type: 'text', id: 'search', value: `${item.artist ?? ''} ${item.title ?? ''}`.trim(), onfocus: () => text.select() });
     const finish = async (message) => { document.getElementById('dialog').close(); toast(message); await reload(); };
     const show = (list) => results.replaceChildren(...(list.length ? list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title),
       el('div', { cls: 'soft small' }, [s.artists, s.album, length(s.duration_ms)].filter(Boolean).join(' · ')), s.platform_url && el('a', { cls: 'small', href: s.platform_url, target: '_blank', rel: 'noreferrer' }, 'Listen')),
     button('Use this', async () => { await call('POST', `${base()}/fixes/${itemId}/choose`, { trackId: s.track_id }); await finish('Your choice is being sent'); }, 'main')))
-      : [el('p', { cls: 'soft' }, 'No similar songs yet. Try a search.')]));
+      : [el('p', { cls: 'soft' }, 'No similar songs yet. Search, or paste a link.')]));
     show(item.suggestions);
     openDialog({
-      title: 'Choose the right song', cancel: 'Close', save: 'Search',
+      title: 'Choose the right song', cancel: 'Close', save: 'Find',
       body: [el('p', {}, el('b', {}, item.title ?? 'Unknown song'), el('br'), el('span', { cls: 'soft small' }, [item.artist, length(item.duration_ms)].filter(Boolean).join(' · '))), results,
-        el('p', { style: ['margin-top', '18px'] }, el('label', { cls: 'label', for: 'search' }, `Search ${names[item.to_platform_id]}`), text),
+        el('p', { style: ['margin-top', '18px'] }, el('label', { cls: 'label', for: 'search' }, `Search ${names[item.to_platform_id]}, or paste the song's link`), text),
         button('Leave this song out', async () => { await call('POST', `${base()}/fixes/${itemId}/skip`); await finish('The app will not ask about this song again'); }, 'plain')],
       onSave: async () => {
         show(await call('POST', `${base()}/fixes/${itemId}/search`, { text: text.value }));

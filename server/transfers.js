@@ -1,14 +1,17 @@
 import { openConnection } from './connections.js';
 import { db, isDatabaseDown, transaction } from './db.js';
 import { AppError, PauseError, PlatformError } from './errors.js';
+import { holdsLease } from './lease.js';
 import { refreshPlaylist, saveLikes, savePlaylistInfo, saveTracks } from './library.js';
+import { songIdFromLink } from './links.js';
 import { ACCEPT, rankMatches, scoreMatch, searchTerms } from './matching.js';
 import { planChanges } from './ordering.js';
 
 const cancelled = new Set();
 export const cancelRunning = (id) => cancelled.add(id);
 class Cancelled extends Error {}
-const stopIfCancelled = (id) => { if (cancelled.has(id)) throw new Cancelled(); };
+// Also stops when another copy of the app has taken over. The transfer then continues there.
+const stopIfCancelled = (id) => { if (cancelled.has(id) || !holdsLease()) throw new Cancelled(); };
 
 const asSong = (track, platform) => ({
   platform, title: track.title, artists: track.artists.map((a) => a.name), durationMs: track.durationMs,
@@ -373,12 +376,23 @@ class Run {
 
 // --- Fixing songs by hand ---
 
+// A link leads to exactly one song, and uses none of YouTube's daily searches.
+async function openLink(api, id) {
+  const tracks = await api.getTracks([id]).catch((error) => {
+    if (error instanceof PlatformError && [400, 404].includes(error.status)) return [];
+    throw error;
+  });
+  if (!tracks.length) throw new AppError('There is no song at this link. Check that it opens, and copy it again.');
+  return tracks;
+}
+
 export async function searchForFix(itemId, profileId, text) {
   const item = await db.one('get_item_to_fix', itemId, profileId);
   if (!item) throw new AppError('This song does not need fixing anymore.', 404);
   if (!item.to_connection_id) throw new AppError('The account this was going to is no longer connected.');
   const api = await openConnection(item.to_connection_id);
-  const found = await api.searchText(text);
+  const linked = songIdFromLink(text, item.to_platform_id);
+  const found = linked ? await openLink(api, linked) : await api.searchText(text);
   const ids = await saveTracks(item.to_platform_id, found);
   const source = { title: item.title, artists: [item.artist ?? ''], durationMs: item.duration_ms };
   await transaction(async (tx) => {

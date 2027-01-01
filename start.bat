@@ -17,12 +17,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist .env (
-  call npm run setup --silent
-  if errorlevel 1 (
-    pause
-    exit /b 1
-  )
+rem Uses the saved keys, and asks only for one that is missing or does not work.
+node scripts\setup.js --saved
+if errorlevel 1 (
+  pause
+  exit /b 1
 )
 
 node server\index.js --open

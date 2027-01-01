@@ -239,7 +239,12 @@ WHERE i.id = $1::bigint AND t.profile_id = $2::bigint AND i.status IN ('no_match
 
 -- name: clear_person_search
 -- $1 transfer item. A new search replaces the results of the last one.
-DELETE FROM match_candidates WHERE transfer_item_id = $1::bigint AND found_by = 'person_search';
+WITH cleared AS (
+  DELETE FROM match_candidates WHERE transfer_item_id = $1::bigint AND found_by = 'person_search'
+)
+-- The app's own suggestions move below what the person is about to find.
+UPDATE match_candidates SET rank = 100 + rank % 100
+WHERE transfer_item_id = $1::bigint AND found_by = 'app';
 
 -- name: retry_failed_songs
 -- $1 transfer, $2 profile. For songs the platform refused.
@@ -258,3 +263,58 @@ FROM sync_rules r WHERE r.id = $1::bigint;
 -- $1 sync, $2 profile
 UPDATE sync_rules SET next_run_at = now()
 WHERE id = $1::bigint AND profile_id = $2::bigint AND is_enabled RETURNING id;
+
+-- name: take_lease
+-- $1 this running copy of the app. A row back means it may work for the next 90 seconds.
+INSERT INTO app_worker (id, holder, held_until) VALUES (1, $1::text, now() + interval '90 seconds')
+ON CONFLICT (id) DO UPDATE SET holder = EXCLUDED.holder, held_until = EXCLUDED.held_until
+WHERE app_worker.holder = EXCLUDED.holder OR app_worker.held_until < now()
+RETURNING id;
+
+-- name: release_lease
+-- $1 this running copy of the app
+UPDATE app_worker SET held_until = now() WHERE holder = $1::text;
+
+-- name: list_left_out
+-- $1 profile. Songs the person left out, each once, from the latest transfer that skipped it.
+SELECT * FROM (
+  SELECT DISTINCT ON (coalesce(i.from_track_id, -i.id), t.to_platform_id)
+         i.id AS item_id, i.shown_title AS title, i.shown_artist AS artist, t.playlist_name,
+         t.to_platform_id, t.created_at
+  FROM transfer_items i
+  JOIN transfers t ON t.id = i.transfer_id
+  LEFT JOIN manual_matches m ON m.profile_id = t.profile_id AND m.from_track_id = i.from_track_id
+                            AND m.to_platform_id = t.to_platform_id
+  WHERE t.profile_id = $1::bigint AND i.status = 'skipped' AND i.reason = 'person_skipped'
+    AND i.shown_title IS NOT NULL AND t.to_connection_id IS NOT NULL
+    AND t.status NOT IN ('failed', 'cancelled')
+    AND (i.from_track_id IS NULL OR (m.from_track_id IS NOT NULL AND m.to_track_id IS NULL))
+  ORDER BY coalesce(i.from_track_id, -i.id), t.to_platform_id, t.id DESC
+) latest
+ORDER BY created_at DESC, item_id;
+
+-- name: retry_skipped_song
+-- $1 transfer item, $2 profile. Puts a skipped song back with the songs to fix, and forgets that
+-- it was left out. Not for an older run of a sync, because that would bring back its old order.
+WITH back AS (
+  UPDATE transfer_items i
+  SET status = 'no_match',
+      reason = CASE WHEN i.reason <> 'person_skipped' THEN i.reason
+                    WHEN EXISTS (SELECT 1 FROM match_candidates mc WHERE mc.transfer_item_id = i.id)
+                      THEN 'low_confidence' ELSE 'not_in_catalog' END
+  FROM transfers t
+  WHERE t.id = i.transfer_id AND i.id = $1::bigint AND t.profile_id = $2::bigint
+    AND i.status = 'skipped' AND t.to_connection_id IS NOT NULL
+    AND t.status NOT IN ('failed', 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM transfers later
+                    WHERE later.sync_rule_id = t.sync_rule_id AND later.id > t.id)
+  RETURNING i.id, i.transfer_id, i.from_track_id, t.profile_id, t.to_platform_id
+), forgotten AS (
+  DELETE FROM manual_matches m USING back b
+  WHERE m.profile_id = b.profile_id AND m.from_track_id = b.from_track_id
+    AND m.to_platform_id = b.to_platform_id AND m.to_track_id IS NULL
+), marked AS (
+  UPDATE transfers t SET status = 'done_with_errors' FROM back b
+  WHERE t.id = b.transfer_id AND t.status = 'done'
+)
+SELECT id FROM back;

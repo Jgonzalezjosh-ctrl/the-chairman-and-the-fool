@@ -113,23 +113,34 @@ async function transfer(id) {
       isActive(t) && button('Cancel', () => confirmDialog('Cancel this transfer?', 'Songs that were already sent stay where they are.', 'Cancel transfer', async () => { await call('POST', `${base()}/transfers/${id}/cancel`); await render(); }))),
     el('p', {}, status(STATUS[t.status]), el('span', { cls: 'soft' }, ` · ${names[t.from_platform_id]} to ${names[t.to_platform_id]}${t.is_reversed ? ' · Inverted order' : ''}`)),
     isActive(t) && el('p', {}, el('progress', { max: t.total || 1, value: done, 'aria-label': 'Progress' }), el('span', { cls: 'soft small' }, `${done} of ${t.total}`)),
-    (t.error || paused) && el('div', { cls: 'note' }, t.error, paused && ` It continues by itself after ${when(t.resume_after)}, while the app is open.`),
+    (t.error || paused) && el('div', { cls: 'note' }, t.error, paused && ` It continues by itself after ${when(t.resume_after)}${app.isWeb ? ', the next time the app wakes up' : ', while the app is open'}.`),
     el('p', { cls: 'soft' }, counts(t) || (isActive(t) ? '' : 'Every song was already there.')),
     el('ol', { cls: 'songs result' }, t.songs.map((s) => el('li', {}, el('span', { cls: 'num' }, s.number),
       el('div', { cls: 'grow' }, el('div', { cls: 'cut' }, s.title ?? 'Unknown song'), el('div', { cls: 'soft small cut' }, s.artist ?? '')),
       el('div', { cls: 'small cut soft found' }, s.matched_title ? el('a', { href: s.matched_link, target: '_blank', rel: 'noreferrer' }, s.matched_title) : REASON[s.reason] ?? ''),
-      ['no_match', 'failed'].includes(s.status) ? button('Fix', () => openFix(s.item_id)) : status(SONG[s.status])))),
+      ['no_match', 'failed'].includes(s.status) ? button('Fix', () => openFix(s.item_id))
+        : s.status === 'skipped' && !['failed', 'cancelled'].includes(t.status) ? button('Try again', () => tryAgain(s.item_id)) : status(SONG[s.status])))),
   ];
 }
 
+// Brings a skipped song back and opens the window to choose or paste the right one.
+async function tryAgain(itemId) {
+  await call('POST', `${base()}/left-out/${itemId}/retry`);
+  await render(true);
+  await openFix(itemId);
+}
+
 async function fixes() {
-  const list = await call('GET', `${base()}/fixes`);
+  const [list, leftOut] = await Promise.all([call('GET', `${base()}/fixes`), call('GET', `${base()}/left-out`)]);
   setBadge(list.length);
-  if (!list.length) return [head('Songs to fix'), empty('Nothing to fix', 'Songs that are not found in a transfer or a sync show here.')];
+  const out = leftOut.length > 0 && el('section', {}, el('h2', {}, 'Left out'), el('p', { cls: 'soft' }, 'You left these songs out. Press Try again to choose the right one after all.'),
+    el('div', { cls: 'list' }, leftOut.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
+      el('div', { cls: 'soft small' }, `${s.playlist_name ?? 'Older transfer'} to ${names[s.to_platform_id]}`)), button('Try again', () => tryAgain(s.item_id))))));
+  if (!list.length) return [head('Songs to fix'), empty('Nothing to fix', 'Songs that are not found in a transfer or a sync show here.'), out];
   return [head('Songs to fix'), el('p', { cls: 'soft' }, 'A song you fix is sent right away. Your choice is remembered for later transfers and syncs.'),
-    el('div', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title ?? 'Unknown song'), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
+    el('section', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title ?? 'Unknown song'), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
       el('div', { cls: 'soft small' }, `${s.playlist_name ?? 'Older transfer'} to ${names[s.to_platform_id]} · ${REASON[s.reason] ?? ''}`)),
-    button(s.suggestions ? `See ${plural(s.suggestions, 'similar song')}` : 'Search', () => openFix(s.item_id)))))];
+    button(s.suggestions ? `See ${plural(s.suggestions, 'similar song')}` : 'Search', () => openFix(s.item_id))))), out];
 }
 
 async function syncs() {
@@ -137,7 +148,7 @@ async function syncs() {
   if (!list.length) return [head('Automatic syncs'), empty('No automatic syncs yet', 'Open a playlist and press Sync automatically.', el('a', { cls: 'btn main', href: '#/library' }, 'Go to the library'))];
   const order = (s) => (s.update_mode === 'add_new' ? 'New songs only' : s.is_reversed ? 'Inverted order' : 'Same order');
   const act = (method, path, body, text) => async () => { await call(method, `${base()}/syncs/${path}`, body); if (text) toast(text); await render(); };
-  return [head('Automatic syncs'), el('p', { cls: 'soft' }, 'Syncs run while the app is open. One that was missed runs the next time you open it.'),
+  return [head('Automatic syncs'), el('p', { cls: 'soft' }, app.isWeb ? 'The app wakes up every two hours and runs the syncs that are due.' : 'Syncs run while the app is open. One that was missed runs the next time you open it.'),
     el('div', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.playlist),
       el('div', { cls: 'soft small' }, `${names[s.from_platform]} to ${names[s.to_platform]}${s.to_kind === 'likes' ? ' likes' : ''} · ${FREQUENCY[s.frequency]} · ${order(s)}${s.remove_missing ? ' · Also removes songs' : ''}`),
       el('div', { cls: 'small' }, s.is_enabled ? `Next: ${when(s.next_run_at)}` : 'Paused', s.last_status && ` · Last: ${STATUS[s.last_status][0]}`), s.problem && el('div', { cls: 'error small' }, s.problem)),

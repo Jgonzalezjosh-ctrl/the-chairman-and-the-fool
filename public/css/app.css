@@ -43,6 +43,9 @@ button { cursor: pointer; }
 .avatar { width: var(--size, 40px); height: var(--size, 40px); border-radius: 50%; object-fit: cover; display: flex; align-items: center; justify-content: center; flex: none; background: linear-gradient(#fb5c74, #d60017); color: #fff; font-weight: 700; font-size: calc(var(--size, 40px) * .4); }
 .avatar.add { background: var(--hover); color: var(--accent-strong); font-weight: 300; }
 
+.login { display: grid; gap: 14px; width: min(340px, 100%); } .login img { margin: 0 auto; } .login .label { text-align: left; margin: 14px 0 -8px; } .login .error { margin: 0; }
+main.choose { max-width: none; }
+
 /* Main layout */
 .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
 .side { background: var(--side); border-right: 1px solid var(--line); padding: 22px 12px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 3px; overflow: auto; }
@@ -99,7 +102,7 @@ dialog::backdrop { background: #00000070; }
 dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
 fieldset { border: 0; padding: 0; margin: 0 0 18px; } legend, .label { font-weight: 600; margin-bottom: 7px; padding: 0; display: block; }
 .option { display: flex; gap: 11px; align-items: flex-start; padding: 7px 0; } .option input { margin-top: 2px; }
-input[type=text], input[type=datetime-local], select { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--soft); background: var(--bg); }
+input[type=text], input[type=password], input[type=datetime-local], select { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--soft); background: var(--bg); }
 .pick-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 13px; }
 .error { color: var(--accent-strong); font-weight: 600; }
 #toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 120px); background: var(--text); color: var(--bg); padding: 12px 20px; border-radius: 11px; transition: transform .2s; max-width: calc(100vw - 30px); z-index: 20; visibility: hidden; }
