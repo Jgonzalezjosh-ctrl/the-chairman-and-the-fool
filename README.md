@@ -13,7 +13,7 @@ It is a private, non-commercial project for two people. For now it runs only on 
 - Choose between up to three profiles, each with a name and a picture.
 - Each profile connects its own Spotify, YouTube Music and Apple Music accounts.
 - There is no app login or password for now. Anyone at the PC can open any profile.
-- A profile can allow the others to copy its playlists. Those playlists appear in a separate section with the owner's profile picture.
+- A profile can share playlists with the others, who see and copy only the ones its owner picks. Shared playlists appear in a separate section with the owner's profile picture.
 
 ### Saved music
 
@@ -81,5 +81,4 @@ Two more limits affect the design:
 ## Still to decide
 
 - How to support Apple Music without the yearly fee.
-- Whether a profile shares all its playlists or only the ones it picks.
 - Which language and framework to build the app with.
