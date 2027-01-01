@@ -4,12 +4,17 @@ import { fileURLToPath } from 'node:url';
 const envFile = fileURLToPath(new URL('../.env', import.meta.url));
 if (!process.env.SKIP_ENV_FILE && existsSync(envFile)) process.loadEnvFile(envFile);
 
-const env = process.env;
+// Values are often pasted with the quotes they have in .env.
+const env = new Proxy(process.env, { get: (all, key) => all[key]?.trim().replace(/^(['"])(.*)\1$/, '$2') });
 const port = Number(env.PORT || 8888);
+// Render fills in RENDER_EXTERNAL_URL. Without a web address the app answers only this PC.
+const webUrl = (env.APP_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
 
 export const config = {
   port,
-  origin: `http://127.0.0.1:${port}`,
+  isWeb: Boolean(webUrl),
+  origin: webUrl || `http://127.0.0.1:${port}`,
+  password: webUrl ? env.APP_PASSWORD || '' : '',
   databaseUrl: env.DATABASE_URL || '',
   appKey: env.APP_KEY || '',
   spotify: {
@@ -31,5 +36,6 @@ export function missingSettings() {
   const missing = [];
   if (!config.databaseUrl) missing.push('DATABASE_URL');
   if (!/^[A-Za-z0-9+/]{43}=$/.test(config.appKey)) missing.push('APP_KEY');
+  if (config.isWeb && config.password.length < 12) missing.push('APP_PASSWORD, with at least 12 characters');
   return missing;
 }

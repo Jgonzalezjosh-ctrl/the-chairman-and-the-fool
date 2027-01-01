@@ -1,0 +1,18 @@
+# Render's free plan puts the app to sleep. This opens it every two hours, so that due syncs and
+# paused transfers run. It does nothing until the APP_URL variable is set. Steps: docs/deploy.md
+name: Wake the web app
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  wake:
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Open the app
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: curl --fail --silent --show-error --max-time 100 --retry 3 --retry-delay 10 --retry-all-errors "${APP_URL%/}/health"

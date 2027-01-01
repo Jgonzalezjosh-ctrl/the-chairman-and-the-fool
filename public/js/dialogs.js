@@ -23,7 +23,7 @@ export function dialogs({ app, base, names, reload }) {
     openDialog({
       title: profile ? 'Your profile' : 'New profile', save: 'Save',
       body: [el('p', {}, el('label', { cls: 'label', for: 'name' }, 'Name'), name), el('p', {}, el('label', { cls: 'label', for: 'picture' }, 'Picture (optional)'), file),
-        profile && el('div', { cls: 'row' }, button('Switch profile', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), button('Delete profile', remove, 'plain'))],
+        profile && el('div', { cls: 'row' }, button('Switch profile', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), app.isWeb && button('Sign out', async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; }), button('Delete profile', remove, 'plain'))],
       onSave: async () => {
         const picture = file.files[0] && await shrink(file.files[0]);
         const saved = profile ? await call('PATCH', `/profiles/${profile.id}`, { name: name.value }) : await call('POST', '/profiles', { name: name.value });

@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { config } from './config.js';
 import { disconnect, finishSignIn, getPlatform, openConnection, startSignIn } from './connections.js';
 import { db } from './db.js';
 import { AppError } from './errors.js';
@@ -35,6 +36,7 @@ api.param('id', (req, res, next, value) => { req.itemId = id(value); next(); });
 
 // --- Profiles ---
 api.get('/state', async (req, res) => res.json({
+  isWeb: config.isWeb,
   profiles: await db.rows('list_profiles'),
   configured: Object.fromEntries(Object.values(platforms).map((p) => [p.id, p.isConfigured()])),
 }));

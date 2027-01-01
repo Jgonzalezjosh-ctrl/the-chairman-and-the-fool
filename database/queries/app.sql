@@ -258,3 +258,14 @@ FROM sync_rules r WHERE r.id = $1::bigint;
 -- $1 sync, $2 profile
 UPDATE sync_rules SET next_run_at = now()
 WHERE id = $1::bigint AND profile_id = $2::bigint AND is_enabled RETURNING id;
+
+-- name: take_lease
+-- $1 this running copy of the app. A row back means it may work for the next 90 seconds.
+INSERT INTO app_worker (id, holder, held_until) VALUES (1, $1::text, now() + interval '90 seconds')
+ON CONFLICT (id) DO UPDATE SET holder = EXCLUDED.holder, held_until = EXCLUDED.held_until
+WHERE app_worker.holder = EXCLUDED.holder OR app_worker.held_until < now()
+RETURNING id;
+
+-- name: release_lease
+-- $1 this running copy of the app
+UPDATE app_worker SET held_until = now() WHERE holder = $1::text;

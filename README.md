@@ -4,9 +4,9 @@ A personal web app that transfers music between Spotify, YouTube Music and Apple
 
 > **Status: first version.** Spotify and YouTube Music work in the app's automatic tests, which use stand-ins for both platforms. It has not been tried with real accounts yet. Apple Music comes later.
 
-**To install and start it, follow [docs/setup.md](docs/setup.md).**
+**To install and start it, follow [docs/setup.md](docs/setup.md). To use it without your PC, follow [docs/deploy.md](docs/deploy.md).**
 
-It is a private, non-commercial project for two people. For now it runs only on one PC.
+It is a private, non-commercial project for two people. It runs on one PC, and it can also run on the web behind one shared password.
 
 ## Features
 
@@ -14,7 +14,7 @@ It is a private, non-commercial project for two people. For now it runs only on 
 
 - Choose between up to three profiles, each with a name and a picture.
 - Each profile connects its own Spotify, YouTube Music and Apple Music accounts.
-- There is no app login or password for now. Anyone at the PC can open any profile.
+- On the PC there is no password. The web version has one shared password, which opens every profile.
 - A profile can share playlists with the others, who see and copy only the ones its owner picks. Shared playlists appear in a separate section with the owner's profile picture.
 
 ### Saved music
@@ -67,7 +67,7 @@ Two more limits affect the design:
 
 ## How it will run
 
-- **App:** a web app running locally on one PC, made with Node.js and Express. The pages are plain HTML, CSS and JavaScript. Automatic syncs run only while the app is open.
+- **App:** a web app for one PC or for Render's free plan, made with Node.js and Express. The pages are plain HTML, CSS and JavaScript. On the PC, automatic syncs run only while the app is open. On the web, GitHub wakes the app every two hours to run them.
 - **Database:** PostgreSQL, hosted on [Neon](https://neon.com). The tables and queries are in the [database](database/README.md) folder.
 - **Secrets:** account tokens, API keys and the database address must never be committed to this repository.
 
@@ -76,7 +76,8 @@ Two more limits affect the design:
 | Folder | What is in it |
 | --- | --- |
 | [database](database/README.md) | Tables, checks and every query the app uses |
-| [docs](docs/setup.md) | Setup steps |
+| [docs](docs/setup.md) | Steps for the PC and for the web |
+| .github | The timer that wakes the web version |
 | public | The pages you see |
 | server | Platform connections, matching, transfers and syncs |
 | scripts | The setup that asks for the keys |
@@ -91,5 +92,6 @@ To run the tests, use `npm test`. The tests of the whole app also need `TEST_DAT
 - [x] Save and view playlists and likes, with CSV and Excel downloads.
 - [x] Transfer music, with a screen to fix songs that were not found.
 - [x] Automatic sync.
+- [x] A web version with a shared password.
 - [ ] Try it with real accounts.
 - [ ] Apple Music, once there is a workable way to connect it without the yearly fee.

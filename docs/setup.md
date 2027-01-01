@@ -34,8 +34,8 @@ The account that makes the Spotify app needs Spotify Premium.
 2. Search for **YouTube Data API v3** and press **Enable**.
 3. Open **Google Auth Platform** and press **Get started**. Write an app name and your email, and choose **External**.
 4. Under **Audience**, add both people's Google emails as **Test users**.
-5. Under **Clients**, press **Create client** and choose **Desktop app**.
-6. Copy the **Client ID** and the **Client secret**.
+5. Under **Clients**, press **Create client** and choose **Web application**. Under **Authorized redirect URIs**, add exactly `http://127.0.0.1:8888/callback/youtube`, and press **Create**.
+6. Copy the **Client ID** and the **Client secret** right away, because Google shows the secret only once.
 
 Google shows a warning that it has not checked the app. That is expected, because the app is your own. Press **Continue**.
 
@@ -45,7 +45,7 @@ Google shows a warning that it has not checked the app. That is expected, becaus
 2. Double-click `start.bat`. The first time, it asks for the keys from steps 2 to 4. Right-click pastes.
 3. The app opens at <http://127.0.0.1:8888>. Keep the black window open while you use it, and close it to stop the app.
 
-Then add a profile, connect its accounts, and choose which playlists to save.
+Then add a profile, connect its accounts, and choose which playlists to save. To use the app without your PC, continue with [docs/deploy.md](deploy.md).
 
 ## Good to know
 
@@ -60,5 +60,6 @@ Then add a profile, connect its accounts, and choose which playlists to save.
 | --- | --- |
 | "The app is already running" | Open <http://127.0.0.1:8888>, or close the other black window. |
 | Spotify says "Invalid redirect URI" | Check step 3.3. It must match exactly, with `127.0.0.1` and not `localhost`. |
+| Google says `redirect_uri_mismatch` | Check step 4.5. It must match exactly. |
 | Google says "Access blocked" | Add that Google email as a test user (step 4.4). |
-| You want to change a key | Delete `.env` in the app's folder and start again. Then connect the accounts again. |
+| You want to change a key | Double-click `change-keys.bat`. Press Enter to keep a key. |

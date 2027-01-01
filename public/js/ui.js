@@ -32,8 +32,9 @@ export async function call(method, path, body) {
       method, headers: body ? { 'content-type': raw ? body.type : 'application/json' } : {}, body: raw ? body : body && JSON.stringify(body),
     });
   } catch {
-    throw new Error('The app is not answering. Check that its window is still open.');
+    throw new Error('The app is not answering. Check the internet connection, or that its window is still open on the PC.');
   }
+  if (response.status === 401) { location.href = '/login'; return new Promise(() => {}); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || 'Something unexpected went wrong.');
   return data;

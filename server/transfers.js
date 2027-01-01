@@ -1,6 +1,7 @@
 import { openConnection } from './connections.js';
 import { db, isDatabaseDown, transaction } from './db.js';
 import { AppError, PauseError, PlatformError } from './errors.js';
+import { holdsLease } from './lease.js';
 import { refreshPlaylist, saveLikes, savePlaylistInfo, saveTracks } from './library.js';
 import { ACCEPT, rankMatches, scoreMatch, searchTerms } from './matching.js';
 import { planChanges } from './ordering.js';
@@ -8,7 +9,8 @@ import { planChanges } from './ordering.js';
 const cancelled = new Set();
 export const cancelRunning = (id) => cancelled.add(id);
 class Cancelled extends Error {}
-const stopIfCancelled = (id) => { if (cancelled.has(id)) throw new Cancelled(); };
+// Also stops when another copy of the app has taken over. The transfer then continues there.
+const stopIfCancelled = (id) => { if (cancelled.has(id) || !holdsLease()) throw new Cancelled(); };
 
 const asSong = (track, platform) => ({
   platform, title: track.title, artists: track.artists.map((a) => a.name), durationMs: track.durationMs,

@@ -1,0 +1,27 @@
+# Render reads this to set up the web version. The values marked "sync: false" are typed into
+# Render and never saved here. Steps: docs/deploy.md
+services:
+  - type: web
+    name: chairman-and-fool
+    runtime: node
+    plan: free
+    region: virginia # next to the Neon database
+    branch: main
+    buildCommand: npm ci --omit=dev
+    startCommand: node server/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.x
+      - key: APP_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: APP_KEY
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
