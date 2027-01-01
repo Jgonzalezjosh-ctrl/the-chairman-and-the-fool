@@ -4,10 +4,11 @@ Everything for the app's PostgreSQL database, hosted on Neon.
 
 | File | What it is |
 | --- | --- |
-| [schema.sql](schema.sql) | Creates all 19 tables and their rules. Run it once, on an empty database. |
+| [schema.sql](schema.sql) | Creates all 21 tables and their rules. Run it once, on an empty database. |
 | [checks/setup.sql](checks/setup.sql) | Confirms the tables were created. Every row should say OK. |
 | [checks/overview.sql](checks/overview.sql) | Shows what the database holds right now. |
 | [queries/profiles.sql](queries/profiles.sql) | Profiles, names and pictures |
+| [queries/themes.sql](queries/themes.sql) | Colour themes |
 | [queries/connections.sql](queries/connections.sql) | Connecting and disconnecting Spotify, YouTube Music and Apple Music |
 | [queries/save-music.sql](queries/save-music.sql) | Saving playlists, likes, songs, albums and artists |
 | [queries/playlists.sql](queries/playlists.sql) | Viewing, sharing and downloading playlists |
@@ -16,7 +17,7 @@ Everything for the app's PostgreSQL database, hosted on Neon.
 | [queries/syncs.sql](queries/syncs.sql) | Daily, weekly and monthly syncs |
 | [queries/cleanup.sql](queries/cleanup.sql) | Refreshing and deleting expired copies |
 | [queries/app.sql](queries/app.sql) | Extra queries for the app's code, such as saving many songs at once |
-| [migrations](migrations/001-worker-lease.sql) | Later changes to the tables. The app runs them by itself when it starts |
+| [migrations](migrations) | Later changes to the tables. The app runs them by itself when it starts |
 
 ## Set it up on Neon
 

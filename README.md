@@ -12,7 +12,8 @@ It is a private, non-commercial project for two people. It runs on one PC, and i
 
 ### Profiles
 
-- Choose between up to three profiles, each with a name and a picture.
+- Up to six users, each with a name and a picture. Add, edit and remove them on the Users page.
+- Each user picks a colour theme: one of five premade ones, or one they make in the theme editor.
 - Each profile connects its own Spotify, YouTube Music and Apple Music accounts.
 - On the PC there is no password. The web version has one shared password, which opens every profile.
 - A profile can share playlists with the others, who see and copy only the ones its owner picks. Shared playlists appear in a separate section with the owner's profile picture.
@@ -89,7 +90,7 @@ To run the tests, use `npm test`. The tests of the whole app also need `TEST_DAT
 ## Roadmap
 
 - [x] Create the database tables on Neon.
-- [x] Three profiles, with Spotify and YouTube Music connections.
+- [x] Up to six users with their own themes, with Spotify and YouTube Music connections.
 - [x] Save and view playlists and likes, with CSV and Excel downloads.
 - [x] Transfer music, with a screen to fix songs that were not found.
 - [x] Automatic sync.

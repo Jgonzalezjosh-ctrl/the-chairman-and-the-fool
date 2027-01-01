@@ -318,3 +318,7 @@ WITH back AS (
   WHERE t.id = b.transfer_id AND t.status = 'done'
 )
 SELECT id FROM back;
+
+-- name: check_tables
+-- Fails when schema.sql was never run in this database.
+SELECT 1 FROM profiles LIMIT 1;

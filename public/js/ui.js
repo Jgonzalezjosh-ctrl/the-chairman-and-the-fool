@@ -14,6 +14,8 @@ export function el(tag, props = {}, ...children) {
 }
 
 const PATHS = {
+  users: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21c0-4.5 3-7 8-7s8 2.5 8 7',
+  themes: 'M12 3s7 7.2 7 11.5a7 7 0 0 1-14 0C5 10.2 12 3 12 3ZM12 18a3.5 3.5 0 0 1-3.5-3.5',
   library: 'M9 18V6l11-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0ZM20 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
   shared: 'M8 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM2 20c0-4 2.5-6 6-6s6 2 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.5c2.5.8 4 2.7 4 5.5',
   transfers: 'M4 8h15l-4-4M20 16H5l4 4',
@@ -22,6 +24,13 @@ const PATHS = {
   connections: 'M9 15l6-6M10 6.5l2-2a5 5 0 0 1 7 7l-2 2M14 17.5l-2 2a5 5 0 0 1-7-7l2-2',
   heart: 'M12 20S3.5 15 3.5 8.8A4.7 4.7 0 0 1 12 6.5a4.7 4.7 0 0 1 8.5 2.3C20.5 15 12 20 12 20Z',
 };
+// Gives a part of the page a theme's colours. Without a style the original colours come back.
+export function paint(node, style) {
+  for (const name of [...node.style]) if (!style || !(name in style)) node.style.removeProperty(name);
+  for (const [name, value] of Object.entries(style ?? {})) node.style.setProperty(name, value);
+  return node;
+}
+
 export const icon = (name) => el('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, el('path', { d: PATHS[name] }));
 
 export async function call(method, path, body) {

@@ -1,3 +1,4 @@
+import { contrast, PREMADE, readable, toStyle } from '../public/js/themes.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toCsv, toExcel } from '../server/export.js';
@@ -98,4 +99,13 @@ test('song links', () => {
   assert.throws(() => songIdFromLink('https://open.spotify.com/playlist/x', 'spotify'), /not for one song/);
   assert.throws(() => songIdFromLink('https://music.youtube.com/playlist?list=PL1', 'youtube'), /not for one song/);
   assert.throws(() => songIdFromLink('https://example.com/a', 'youtube'), /Paste a YouTube Music link/);
+});
+
+test('every premade theme can be read', () => {
+  for (const { id, colors } of PREMADE.filter((t) => t.colors)) {
+    assert.ok(readable(colors), id);
+    const s = toStyle(colors);
+    for (const on of ['--bg', '--side', '--card']) for (const text of ['--text', '--soft', '--accent-strong', '--good', '--warn', '--bad']) assert.ok(contrast(s[text], s[on]) >= 4.5, `${id} ${text} on ${on}`);
+    assert.ok(contrast(s['--on-accent'], s['--button']) >= 4.5, `${id} button`);
+  }
 });

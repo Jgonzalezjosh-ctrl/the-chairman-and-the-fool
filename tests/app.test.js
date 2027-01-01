@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { PREMADE } from '../public/js/themes.js';
 import pg from 'pg';
 import { fakePlatforms } from './fake-platforms.js';
 
@@ -87,11 +88,26 @@ test('only this PC and the app itself can use it', { skip }, async () => {
   assert.equal(bad.status, 403);
 });
 
-test('profiles: three at most, with pictures', { skip }, async () => {
+test('a database from before is updated when the app starts, and keeps its profiles', { skip }, async () => {
+  await stopApp();
+  await sql.query(`DROP TABLE profile_themes, themes; ALTER TABLE profiles DROP CONSTRAINT profiles_slot_check;
+    ALTER TABLE profiles ADD CHECK (slot BETWEEN 1 AND 3); INSERT INTO profiles (slot, name) VALUES (1, 'Kept')`);
+  await startApp();
+  await stopApp();
+  await startApp(); // doing it twice is harmless
+  const [kept] = (await call('GET', '/state')).profiles;
+  assert.equal(kept.name, 'Kept');
+  await call('DELETE', `/profiles/${kept.id}`);
+});
+
+test('profiles: six at most, with pictures', { skip }, async () => {
   p1 = (await call('POST', '/profiles', { name: 'One' }, 201)).id;
   p2 = (await call('POST', '/profiles', { name: 'Two' }, 201)).id;
   const p3 = (await call('POST', '/profiles', { name: 'Three' }, 201)).id;
-  await call('POST', '/profiles', { name: 'Four' }, 409);
+  const more = [];
+  for (const name of ['Four', 'Five', 'Six']) more.push((await call('POST', '/profiles', { name }, 201)).id);
+  await call('POST', '/profiles', { name: 'Seven' }, 409);
+  for (const id of more) await call('DELETE', `/profiles/${id}`);
   await call('DELETE', `/profiles/${p3}`);
   const put = await fetch(`${origin}/api/profiles/${p1}/picture`, { method: 'PUT', headers: { origin, 'content-type': 'image/png' }, body: Buffer.from('png') });
   assert.equal(put.status, 200);
@@ -174,6 +190,29 @@ test('an existing playlist and likes get only the missing songs', { skip }, asyn
   assert.equal(copyOf(t), 'bac');
   await transfer(p1, { playlistId: weekly.id, destination: 'likes' });
   assert.deepEqual(fake.youtube.likes, ['b', 'c', 'x', 'a']);
+});
+
+test('themes: a premade one, or one of your own', { skip }, async () => {
+  const mine = async (id = p1) => (await call('GET', '/state')).profiles.find((p) => p.id === id);
+  assert.equal((await mine()).theme, 'red');
+  await call('PUT', `/profiles/${p1}/theme`, { premade: 'poets' });
+  await call('PUT', `/profiles/${p1}/theme`, { premade: 'nothing' }, 400);
+  assert.equal((await mine()).theme, 'poets');
+  const { colors } = PREMADE[2];
+  const { id } = await call('POST', `/profiles/${p1}/themes`, { name: 'Mine', colors: { ...colors, extra: '#000000' } }, 201);
+  assert.deepEqual((await mine()).theme_colors, colors);
+  await call('POST', `/profiles/${p1}/themes`, { name: 'Bad', colors: { ...colors, bg: 'url(x)' } }, 400);
+  await call('POST', `/profiles/${p1}/themes`, { name: 'Hidden text', colors: { ...colors, text: '#fefefe' } }, 400);
+  await call('PATCH', `/profiles/${p1}/themes/${id}`, { name: 'Mine 2', colors: { ...colors, accent: '#123456' } });
+  assert.equal((await mine()).theme_colors.accent, '#123456');
+  // Another profile can neither use nor change it.
+  await call('PUT', `/profiles/${p2}/theme`, { themeId: id }, 404);
+  await call('PATCH', `/profiles/${p2}/themes/${id}`, { name: 'x', colors }, 404);
+  await call('DELETE', `/profiles/${p2}/themes/${id}`, null, 404);
+  assert.equal((await mine(p2)).theme, 'red');
+  await call('DELETE', `/profiles/${p1}/themes/${id}`);
+  const after = await mine();
+  assert.deepEqual([after.theme, after.theme_id, after.theme_colors], ['poets', null, null]);
 });
 
 test('other profiles see and copy a playlist only while it is shared', { skip }, async () => {
