@@ -2,7 +2,9 @@
 
 A personal web app that transfers music between Spotify, YouTube Music and Apple Music, and saves your playlists and likes in a database.
 
-> **Status: planning.** The features below are the plan. The database is designed, and there is no app to run yet.
+> **Status: first version.** Spotify and YouTube Music work in the app's automatic tests, which use stand-ins for both platforms. It has not been tried with real accounts yet. Apple Music comes later.
+
+**To install and start it, follow [docs/setup.md](docs/setup.md).**
 
 It is a private, non-commercial project for two people. For now it runs only on one PC.
 
@@ -54,9 +56,9 @@ The color scheme takes its reference from Apple Music.
 
 | Platform | Plan | Limits to know about |
 | --- | --- | --- |
-| Spotify | Proposed for the first version | The owner of the Spotify developer app needs Spotify Premium, and can add [up to five other people](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers). |
-| YouTube Music | Proposed for the first version | Uses the YouTube Data API. The [default daily quota](https://developers.google.com/youtube/data/determine_quota_cost) allows 100 searches and at most 200 added songs, so long transfers pause and continue the next day. |
-| Apple Music | Proposed for later | The official API needs the paid Apple Developer Program (99 USD a year). We are looking for a free way, such as importing a playlist file exported from iTunes. That is untested, and it would only bring music in, not send it to Apple Music. |
+| Spotify | In the first version | The owner of the Spotify developer app needs Spotify Premium, and can add [up to five other people](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers). |
+| YouTube Music | In the first version | Uses the YouTube Data API. The [default daily quota](https://developers.google.com/youtube/data/determine_quota_cost) allows 100 searches and at most 200 added songs, so long transfers pause and continue the next day. |
+| Apple Music | Later | The official API needs the paid Apple Developer Program (99 USD a year). We are looking for a free way, such as importing a playlist file exported from iTunes. That is untested, and it would only bring music in, not send it to Apple Music. |
 
 Two more limits affect the design:
 
@@ -65,20 +67,29 @@ Two more limits affect the design:
 
 ## How it will run
 
-- **App:** a web app running locally on one PC. Automatic syncs run only while the app is open.
+- **App:** a web app running locally on one PC, made with Node.js and Express. The pages are plain HTML, CSS and JavaScript. Automatic syncs run only while the app is open.
 - **Database:** PostgreSQL, hosted on [Neon](https://neon.com). The tables and queries are in the [database](database/README.md) folder.
 - **Secrets:** account tokens, API keys and the database address must never be committed to this repository.
 
+## Folders
+
+| Folder | What is in it |
+| --- | --- |
+| [database](database/README.md) | Tables, checks and every query the app uses |
+| [docs](docs/setup.md) | Setup steps |
+| public | The pages you see |
+| server | Platform connections, matching, transfers and syncs |
+| scripts | The setup that asks for the keys |
+| tests | Automatic tests |
+
+To run the tests, use `npm test`. The tests of the whole app also need `TEST_DATABASE_URL`, the address of an **empty** PostgreSQL database. They delete everything in it, so never use the real one.
+
 ## Roadmap
 
-1. Create the database tables on Neon.
-2. Build the three profiles and connect Spotify and YouTube Music.
-3. Save and view playlists and likes, with CSV and Excel downloads.
-4. Transfer music, with a screen to fix songs that were not found.
-5. Add automatic sync.
-6. Add Apple Music, once there is a workable way to connect it.
-
-## Still to decide
-
-- How to support Apple Music without the yearly fee.
-- Which language and framework to build the app with.
+- [x] Create the database tables on Neon.
+- [x] Three profiles, with Spotify and YouTube Music connections.
+- [x] Save and view playlists and likes, with CSV and Excel downloads.
+- [x] Transfer music, with a screen to fix songs that were not found.
+- [x] Automatic sync.
+- [ ] Try it with real accounts.
+- [ ] Apple Music, once there is a workable way to connect it without the yearly fee.
