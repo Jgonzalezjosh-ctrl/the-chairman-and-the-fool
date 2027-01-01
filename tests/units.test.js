@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toCsv, toExcel } from '../server/export.js';
+import { songIdFromLink } from '../server/links.js';
 import { ACCEPT, cleanTitle, rankMatches, scoreMatch, searchTerms } from '../server/matching.js';
 import { planChanges } from '../server/ordering.js';
 import { nextPacificMidnight } from '../server/platforms/http.js';
@@ -83,4 +84,18 @@ test('downloads', async () => {
   const rows = [{ Number: 1, Title: '=1+1, "x"', Artists: 'Lucía', Album: null, Length: '3:00', ISRC: null, Added: new Date('2026-05-01T10:00:00Z'), Platform: 'Spotify', Link: 'https://x' }];
   assert.equal(toCsv(rows), '\uFEFFNumber,Title,Artists,Album,Length,ISRC,Added,Platform,Link\r\n1,"\'=1+1, ""x""",Lucía,,3:00,,2026-05-01,Spotify,https://x\r\n');
   assert.equal((await toExcel(rows)).subarray(0, 2).toString(), 'PK');
+});
+
+test('song links', () => {
+  for (const link of ['https://open.spotify.com/track/4uLU6hMC?si=abc', 'open.spotify.com/intl-es/track/4uLU6hMC', 'spotify:track:4uLU6hMC']) {
+    assert.equal(songIdFromLink(link, 'spotify'), '4uLU6hMC', link);
+  }
+  for (const link of ['https://music.youtube.com/watch?v=a_b-C12&list=RD', 'https://www.youtube.com/watch?v=a_b-C12', 'https://youtu.be/a_b-C12?t=3', 'm.youtube.com/shorts/a_b-C12']) {
+    assert.equal(songIdFromLink(link, 'youtube'), 'a_b-C12', link);
+  }
+  assert.equal(songIdFromLink('The Night Owls: Amber Skies', 'youtube'), null);
+  assert.throws(() => songIdFromLink('https://open.spotify.com/track/x', 'youtube'), /This is a Spotify link/);
+  assert.throws(() => songIdFromLink('https://open.spotify.com/playlist/x', 'spotify'), /not for one song/);
+  assert.throws(() => songIdFromLink('https://music.youtube.com/playlist?list=PL1', 'youtube'), /not for one song/);
+  assert.throws(() => songIdFromLink('https://example.com/a', 'youtube'), /Paste a YouTube Music link/);
 });

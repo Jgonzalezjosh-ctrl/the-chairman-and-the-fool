@@ -118,18 +118,29 @@ async function transfer(id) {
     el('ol', { cls: 'songs result' }, t.songs.map((s) => el('li', {}, el('span', { cls: 'num' }, s.number),
       el('div', { cls: 'grow' }, el('div', { cls: 'cut' }, s.title ?? 'Unknown song'), el('div', { cls: 'soft small cut' }, s.artist ?? '')),
       el('div', { cls: 'small cut soft found' }, s.matched_title ? el('a', { href: s.matched_link, target: '_blank', rel: 'noreferrer' }, s.matched_title) : REASON[s.reason] ?? ''),
-      ['no_match', 'failed'].includes(s.status) ? button('Fix', () => openFix(s.item_id)) : status(SONG[s.status])))),
+      ['no_match', 'failed'].includes(s.status) ? button('Fix', () => openFix(s.item_id))
+        : s.status === 'skipped' && !['failed', 'cancelled'].includes(t.status) ? button('Try again', () => tryAgain(s.item_id)) : status(SONG[s.status])))),
   ];
 }
 
+// Brings a skipped song back and opens the window to choose or paste the right one.
+async function tryAgain(itemId) {
+  await call('POST', `${base()}/left-out/${itemId}/retry`);
+  await render(true);
+  await openFix(itemId);
+}
+
 async function fixes() {
-  const list = await call('GET', `${base()}/fixes`);
+  const [list, leftOut] = await Promise.all([call('GET', `${base()}/fixes`), call('GET', `${base()}/left-out`)]);
   setBadge(list.length);
-  if (!list.length) return [head('Songs to fix'), empty('Nothing to fix', 'Songs that are not found in a transfer or a sync show here.')];
+  const out = leftOut.length > 0 && el('section', {}, el('h2', {}, 'Left out'), el('p', { cls: 'soft' }, 'You left these songs out. Press Try again to choose the right one after all.'),
+    el('div', { cls: 'list' }, leftOut.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
+      el('div', { cls: 'soft small' }, `${s.playlist_name ?? 'Older transfer'} to ${names[s.to_platform_id]}`)), button('Try again', () => tryAgain(s.item_id))))));
+  if (!list.length) return [head('Songs to fix'), empty('Nothing to fix', 'Songs that are not found in a transfer or a sync show here.'), out];
   return [head('Songs to fix'), el('p', { cls: 'soft' }, 'A song you fix is sent right away. Your choice is remembered for later transfers and syncs.'),
-    el('div', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title ?? 'Unknown song'), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
+    el('section', { cls: 'list' }, list.map((s) => el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, s.title ?? 'Unknown song'), ' ', el('span', { cls: 'soft' }, s.artist ?? ''),
       el('div', { cls: 'soft small' }, `${s.playlist_name ?? 'Older transfer'} to ${names[s.to_platform_id]} · ${REASON[s.reason] ?? ''}`)),
-    button(s.suggestions ? `See ${plural(s.suggestions, 'similar song')}` : 'Search', () => openFix(s.item_id)))))];
+    button(s.suggestions ? `See ${plural(s.suggestions, 'similar song')}` : 'Search', () => openFix(s.item_id))))), out];
 }
 
 async function syncs() {

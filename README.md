@@ -33,7 +33,8 @@ It is a private, non-commercial project for two people. It runs on one PC, and i
 ### Songs that were not found
 
 - See whether each song was transferred or not found.
-- Pick the closest match, or search for the right song yourself.
+- Pick the closest match, search for the right song yourself, or paste the song's link from the platform it goes to.
+- Left a song out? Press "Try again" beside it, in the transfer or in the "Left out" list.
 - During an automatic sync, a song that is not found is skipped and marked with an error. You can fix it right away, without waiting for the next sync.
 
 ### Automatic sync

@@ -139,6 +139,35 @@ test('inverted order, selected songs, and known songs need no new search', { ski
   await call('POST', `/profiles/${p1}/transfers`, { platform: 'youtube', destination: 'new', playlistId: mix.id, itemIds: [999999] }, 409);
 });
 
+test('a left-out song can be tried again, with a pasted link', { skip }, async () => {
+  await sql.query('DELETE FROM manual_matches');
+  const t = await transfer(p1, { playlistId: (await find(p1, 'Road Mix')).id });
+  assert.equal(copyOf(t), 'abca');
+  const item = (await call('GET', `/profiles/${p1}/fixes`)).find((s) => s.transfer_id === t.id).item_id;
+  await call('POST', `/profiles/${p1}/fixes/${item}/skip`);
+  assert.deepEqual((await call('GET', `/profiles/${p1}/left-out`)).map((s) => s.title), ['Driftwood']);
+  await call('POST', `/profiles/${p2}/left-out/${item}/retry`, null, 404);
+  await call('POST', `/profiles/${p1}/left-out/${item}/retry`);
+  assert.deepEqual(await call('GET', `/profiles/${p1}/left-out`), []);
+
+  const before = fake.youtube.searches;
+  const paste = (text, status) => call('POST', `/profiles/${p1}/fixes/${item}/search`, { text }, status);
+  await paste('https://open.spotify.com/track/s-d', 400);
+  await paste('https://youtu.be/y-nothing', 400);
+  const list = await paste('https://music.youtube.com/watch?v=y-d&si=x');
+  assert.equal(fake.youtube.searches, before);
+  const [picked] = list; // the pasted song comes first
+  await call('POST', `/profiles/${p1}/fixes/${item}/choose`, { trackId: picked.track_id });
+  await until(async () => copyOf(t) === 'abcda', 'the song from the link');
+
+  // A file from the person's computer is skipped by the app, and can be replaced the same way.
+  const local = (await call('GET', `/profiles/${p1}/transfers/${t.id}`)).songs.find((s) => s.status === 'skipped');
+  await call('POST', `/profiles/${p1}/left-out/${local.item_id}/retry`);
+  const [song] = await call('POST', `/profiles/${p1}/fixes/${local.item_id}/search`, { text: 'https://youtu.be/y-e' });
+  await call('POST', `/profiles/${p1}/fixes/${local.item_id}/choose`, { trackId: song.track_id });
+  await until(async () => copyOf(t) === 'abcdea', 'the replaced file');
+});
+
 test('an existing playlist and likes get only the missing songs', { skip }, async () => {
   const weekly = await find(p1, 'Weekly');
   const t = await transfer(p1, { playlistId: weekly.id, destination: 'existing', toPlaylistId: (await find(p1, 'Old one')).id });
