@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { config } from '../config.js';
 import { PlatformError } from '../errors.js';
 import { request } from './http.js';
@@ -73,7 +74,10 @@ class YouTubeClient {
   batchSize = 1; // YouTube adds songs one at a time
   likeBatchSize = 1;
 
-  constructor(call) { this.call = (method, path, options) => call(method, g.api + path, options); }
+  constructor(call) {
+    this.call = (method, path, options) => call(method, g.api + path, options);
+    this.upload = (method, path, options) => call(method, g.upload + path, options);
+  }
 
   async me() {
     if (!this.channel) {
@@ -186,6 +190,26 @@ class YouTubeClient {
       body: { snippet: { title: name.replace(/[<>]/g, '').slice(0, 150) || 'Playlist', description }, status: { privacyStatus: 'private' } },
     });
     return this.toPlaylist(p);
+  }
+
+  // One request with two parts: which playlist, and the picture.
+  async setCover(playlistId, jpeg) {
+    const send = (method, info, query) => {
+      const line = `cover-${randomUUID()}`;
+      const body = Buffer.concat([
+        Buffer.from(`--${line}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(info)}\r\n--${line}\r\ncontent-type: image/jpeg\r\n\r\n`),
+        jpeg, Buffer.from(`\r\n--${line}--\r\n`)]);
+      return this.upload(method, '/playlistImages', { query: { ...query, uploadType: 'multipart' }, body, type: `multipart/related; boundary=${line}` });
+    };
+    try {
+      await send('POST', { snippet: { playlistId, type: 'hero' } }, { part: 'snippet' });
+    } catch (error) {
+      if (error.reason !== 'imageTypeAlreadyExists' && error.status !== 409) throw error;
+      const { items } = await this.call('GET', '/playlistImages', { query: { part: 'snippet', parent: playlistId } });
+      const old = items?.find((i) => i.snippet?.type === 'hero') ?? items?.[0];
+      if (!old) throw error;
+      await send('PUT', { id: old.id });
+    }
   }
 
   async insert(playlistId, [videoId], index) {

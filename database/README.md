@@ -4,7 +4,7 @@ Everything for the app's PostgreSQL database, hosted on Neon.
 
 | File | What it is |
 | --- | --- |
-| [schema.sql](schema.sql) | Creates all 21 tables and their rules. Run it once, on an empty database. |
+| [schema.sql](schema.sql) | Creates all 22 tables and their rules. Run it once, on an empty database. |
 | [checks/setup.sql](checks/setup.sql) | Confirms the tables were created. Every row should say OK. |
 | [checks/overview.sql](checks/overview.sql) | Shows what the database holds right now. |
 | [queries/profiles.sql](queries/profiles.sql) | Profiles, names and pictures |
@@ -12,6 +12,7 @@ Everything for the app's PostgreSQL database, hosted on Neon.
 | [queries/connections.sql](queries/connections.sql) | Connecting and disconnecting Spotify, YouTube Music and Apple Music |
 | [queries/save-music.sql](queries/save-music.sql) | Saving playlists, likes, songs, albums and artists |
 | [queries/playlists.sql](queries/playlists.sql) | Viewing, sharing and downloading playlists |
+| [queries/covers.sql](queries/covers.sql) | Saving and copying playlist covers |
 | [queries/transfers.sql](queries/transfers.sql) | Transferring music and following the result |
 | [queries/fix-songs.sql](queries/fix-songs.sql) | Fixing songs that were not found |
 | [queries/syncs.sql](queries/syncs.sql) | Daily, weekly and monthly syncs |

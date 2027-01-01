@@ -5,7 +5,7 @@ import { db } from './db.js';
 import { AppError } from './errors.js';
 import { toCsv, toExcel } from './export.js';
 import { getJob, refreshPlaylist, startSaving } from './library.js';
-import { platforms } from './platforms/index.js';
+import { canSetCover, platforms } from './platforms/index.js';
 import { COLORS, isPremade, readable } from '../public/js/themes.js';
 import { cancelRunning, createTransfer, searchForFix } from './transfers.js';
 import { forgetSyncProblem, syncProblem, wake } from './worker.js';
@@ -97,7 +97,8 @@ api.patch('/profiles/:p/themes/:id', async (req, res) => res.json(found(
 api.delete('/profiles/:p/themes/:id', async (req, res) => res.json(found(await db.one('delete_theme', req.itemId, req.profile))));
 
 // --- Connections ---
-api.get('/profiles/:p/connections', async (req, res) => res.json(await db.rows('list_connections', req.profile)));
+api.get('/profiles/:p/connections', async (req, res) => res.json((await db.rows('list_connections', req.profile))
+  .map(({ scopes, ...c }) => ({ ...c, can_set_cover: canSetCover(c.platform_id, scopes) }))));
 api.delete('/profiles/:p/connections/:platform', async (req, res) => {
   await disconnect(req.profile, req.params.platform);
   res.json({});
@@ -153,6 +154,10 @@ const getMine = async (req) => {
 api.get('/profiles/:p/playlists/:id', async (req, res) => res.json({
   ...await getPlaylist(req), songs: await db.rows('list_playlist_songs', req.itemId, req.profile),
 }));
+api.get('/profiles/:p/playlists/:id/cover', async (req, res) => {
+  const cover = found(await db.one('get_cover', req.itemId, req.profile));
+  res.set({ 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=604800' }).send(cover.image);
+});
 api.patch('/profiles/:p/playlists/:id', async (req, res) => {
   await getMine(req);
   res.json(await db.one('set_playlist_sharing', req.itemId, req.profile, req.body?.shared === true));
@@ -187,6 +192,7 @@ api.post('/profiles/:p/transfers', async (req, res) => {
     toPlaylistId: b.destination === 'existing' ? id(b.toPlaylistId) : null,
     reversed: b.reversed === true,
     itemIds: Array.isArray(b.itemIds) ? b.itemIds.map(id) : null,
+    copyCover: b.copyCover === true,
   });
   wake();
   res.status(201).json({ id: transferId });
@@ -208,6 +214,13 @@ api.post('/profiles/:p/transfers/:id/retry', async (req, res) => {
   if (songs.length) await db.rows('reopen_transfer', req.itemId);
   wake();
   res.json({ songs: songs.length });
+});
+
+api.post('/profiles/:p/transfers/:id/cover', async (req, res) => {
+  found(await db.one('retry_cover', req.itemId, req.profile), 'There is no cover to try again.');
+  await db.rows('reopen_transfer', req.itemId);
+  wake();
+  res.json({});
 });
 
 // --- Songs that were not found ---
@@ -247,10 +260,14 @@ const syncOptions = (b) => {
     mode: order === 'new' ? 'add_new' : 'match_order',
     reversed: order === 'inverted',
     removeMissing: b.removeMissing === true,
+    copyCover: b.copyCover === true,
   };
 };
+const checkCover = (platformId, scopes) => {
+  if (!canSetCover(platformId, scopes)) throw new AppError('Sign in to this platform again under Connections, so that the app may set covers.');
+};
 api.get('/profiles/:p/syncs', async (req, res) => res.json(
-  (await db.rows('list_syncs', req.profile)).map((s) => ({ ...s, problem: syncProblem(s.id) }))));
+  (await db.rows('list_syncs', req.profile)).map(({ to_scopes: scopes, ...s }) => ({ ...s, can_set_cover: canSetCover(s.to_platform, scopes), problem: syncProblem(s.id) }))));
 api.post('/profiles/:p/syncs', async (req, res) => {
   const b = req.body ?? {};
   const o = syncOptions(b);
@@ -260,12 +277,14 @@ api.post('/profiles/:p/syncs', async (req, res) => {
   const playlist = found(await db.one('get_playlist', id(b.playlistId), req.profile));
   const connection = await activeConnection(req.profile, b.platform);
   if (connection.id === playlist.connection_id) throw new AppError('Choose a different platform than the one the playlist is on.');
+  const copyCover = o.copyCover && !likes && playlist.kind === 'playlist';
+  if (copyCover) checkCover(b.platform, connection.scopes);
   const first = b.firstRun ? new Date(b.firstRun) : new Date();
   if (Number.isNaN(first.getTime())) throw new AppError('Choose when the first sync runs.');
   const timeZone = Intl.supportedValuesOf('timeZone').includes(b.timeZone) ? b.timeZone : 'UTC';
   try {
     const row = await db.one('create_sync', req.profile, playlist.id, connection.id, null, likes ? 'likes' : 'playlist',
-      o.frequency, o.mode, o.reversed, o.removeMissing, timeZone, first);
+      o.frequency, o.mode, o.reversed, o.removeMissing, timeZone, first, copyCover);
     wake();
     res.status(201).json(row);
   } catch (error) {
@@ -280,7 +299,9 @@ api.patch('/profiles/:p/syncs/:id', async (req, res) => {
   } else {
     const o = syncOptions(req.body ?? {});
     if (sync.to_kind === 'likes' && o.mode !== 'add_new') throw new AppError('Likes have no order of their own. Choose "New songs only".');
-    await db.rows('change_sync', sync.id, req.profile, o.frequency, o.mode, o.reversed, o.removeMissing);
+    const copyCover = o.copyCover && sync.to_kind !== 'likes' && sync.from_kind === 'playlist';
+    if (copyCover && !sync.copy_cover) checkCover(sync.to_platform, sync.to_scopes);
+    await db.rows('change_sync', sync.id, req.profile, o.frequency, o.mode, o.reversed, o.removeMissing, copyCover);
   }
   forgetSyncProblem(sync.id);
   wake();

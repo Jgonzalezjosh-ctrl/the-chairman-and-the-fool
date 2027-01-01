@@ -2,7 +2,8 @@
 
 -- name: list_my_playlists
 -- $1 profile. Likes come first.
-SELECT p.id, p.name, p.kind, p.cover_url, p.is_shared, p.fetched_at, pl.name AS platform,
+SELECT p.id, p.name, p.kind, p.cover_url,
+       (SELECT hash FROM playlist_covers WHERE playlist_id = p.id) AS cover_hash, p.is_shared, p.fetched_at, pl.name AS platform,
        (SELECT count(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS saved_songs
 FROM playlists p
 JOIN connections c ON c.id = p.connection_id
@@ -12,7 +13,8 @@ ORDER BY pl.name, (p.kind = 'likes') DESC, lower(p.name);
 
 -- name: list_shared_playlists
 -- $1 profile that is looking. Shows only the playlists other owners picked.
-SELECT p.id, p.name, p.kind, p.cover_url, pl.name AS platform,
+SELECT p.id, p.name, p.kind, p.cover_url,
+       (SELECT hash FROM playlist_covers WHERE playlist_id = p.id) AS cover_hash, pl.name AS platform,
        o.id AS owner_profile_id, o.name AS owner_name, pic.updated_at AS owner_picture_updated_at,
        (SELECT count(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS saved_songs
 FROM playlists p

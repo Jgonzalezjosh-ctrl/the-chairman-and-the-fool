@@ -28,6 +28,7 @@ export const config = {
     accounts: env.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
     token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
     revoke: env.GOOGLE_REVOKE_URL || 'https://oauth2.googleapis.com/revoke',
+    upload: env.YOUTUBE_UPLOAD_URL || 'https://youtube.googleapis.com/upload/youtube/v3',
     api: env.YOUTUBE_API_URL || 'https://www.googleapis.com/youtube/v3',
   },
 };

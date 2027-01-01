@@ -3,7 +3,8 @@
 -- name: list_connections
 -- $1 profile. One row per platform, also those not connected yet.
 SELECT pl.id AS platform_id, pl.name AS platform, c.id AS connection_id,
-       coalesce(c.status, 'not_connected') AS status, c.display_name, c.sign_in_again_by
+       coalesce(c.status, 'not_connected') AS status, c.display_name, c.sign_in_again_by,
+       c.scopes
 FROM platforms pl
 LEFT JOIN connections c ON c.platform_id = pl.id AND c.profile_id = $1::bigint
 WHERE pl.is_enabled

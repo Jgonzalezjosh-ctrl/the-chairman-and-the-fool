@@ -3,14 +3,15 @@
 -- name: start_transfer
 -- $1 profile, $2 playlist to copy, $3 destination connection, $4 existing destination playlist
 -- or empty for a new one, $5 update mode (new_playlist, add_new or match_order), $6 inverted,
--- $7 remove songs missing from the original, $8 'playlist' or 'likes', $9 only selected songs
+-- $7 remove songs missing from the original, $8 'playlist' or 'likes', $9 only selected songs,
+-- $10 also copy the cover
 -- The database refuses a playlist of another profile that is not shared.
 INSERT INTO transfers (profile_id, from_profile_id, from_connection_id, to_connection_id,
                        from_platform_id, to_platform_id, from_playlist_id, to_playlist_id,
                        playlist_name, update_mode, is_reversed, remove_missing, to_kind,
-                       selected_only, details_expire_at)
+                       selected_only, copy_cover, details_expire_at)
 SELECT $1::bigint, cf.profile_id, cf.id, ct.id, cf.platform_id, ct.platform_id, p.id, $4::bigint,
-       p.name, $5::text, $6::boolean, $7::boolean, $8::text, $9::boolean, p.expires_at
+       p.name, $5::text, $6::boolean, $7::boolean, $8::text, $9::boolean, $10::boolean, p.expires_at
 FROM playlists p
 JOIN connections cf ON cf.id = p.connection_id
 JOIN connections ct ON ct.id = $3::bigint AND ct.status = 'active'

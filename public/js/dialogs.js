@@ -86,23 +86,32 @@ export function dialogs({ app, base, names, reload }) {
     .filter((c) => c.status === 'active' && app.configured[c.platform_id] && !(playlist.is_mine && c.platform_id === playlist.platform_id));
   const noTarget = () => openDialog({ title: 'Connect another platform first', body: el('p', {}, 'This user needs an account on a different platform to send the songs to.'), save: 'Go to Connections', onSave: async () => { location.hash = '#/connections'; } });
 
+  const hasCover = (p) => p.kind === 'playlist' && Boolean(p.cover_hash || p.cover_url);
+  // The tick box for the cover. It can be ticked only where the platform lets the app set one.
+  function coverBox(allowed, platform, checked, hint) {
+    return checkbox('Copy the cover too', allowed ? hint : `To allow this, sign in to ${platform} again under Connections.`, { id: 'cover', checked: allowed && checked, disabled: !allowed });
+  }
+
   async function openTransfer(playlist, itemIds) {
     const [list, mine] = await Promise.all([targets(playlist), call('GET', `${base()}/playlists`)]);
     if (!list.length) { noTarget(); return; }
     const body = el('div', {});
     const order = el('div', {}, radios('order', 'Order', [['same', 'Same order'], ['inverted', 'Inverted order', 'The last song goes first.']], 'same'));
     const existing = el('p', { hidden: true });
+    const coverPlace = el('div', {});
     const fill = () => {
       const platform = names[chosen(body, 'platform')];
       const where = chosen(body, 'destination');
       const options = mine.filter((p) => p.platform === platform && p.kind === 'playlist' && p.id !== playlist.id);
       existing.hidden = where !== 'existing';
       order.hidden = where === 'likes';
+      const to = list.find((c) => c.platform_id === chosen(body, 'platform'));
+      coverPlace.replaceChildren(hasCover(playlist) && where !== 'likes' ? coverBox(to.can_set_cover, platform, where === 'new', where === 'existing' ? 'It replaces the cover of your playlist.' : null) : '');
       existing.replaceChildren(options.length ? el('label', { cls: 'label', for: 'to' }, 'Which playlist') : `Save your ${platform} playlists in the library first, so you can choose one here.`,
         options.length ? el('select', { id: 'to' }, options.map((p) => el('option', { value: p.id }, p.name))) : '');
     };
     body.append(radios('platform', 'Send to', list.map((c) => [c.platform_id, c.platform, c.display_name]), list[0].platform_id, fill),
-      radios('destination', 'Put the songs in', [['new', 'A new playlist'], ['existing', 'A playlist I already have', 'Songs that are already there are left out.'], ['likes', 'My likes']], playlist.kind === 'likes' ? 'likes' : 'new', fill), existing, order);
+      radios('destination', 'Put the songs in', [['new', 'A new playlist'], ['existing', 'A playlist I already have', 'Songs that are already there are left out.'], ['likes', 'My likes']], playlist.kind === 'likes' ? 'likes' : 'new', fill), existing, order, coverPlace);
     fill();
     openDialog({
       title: itemIds ? `Transfer ${plural(itemIds.length, 'song')}` : `Transfer “${playlist.name}”`, body, save: 'Transfer',
@@ -111,7 +120,7 @@ export function dialogs({ app, base, names, reload }) {
         const to = body.querySelector('#to')?.value;
         if (destination === 'existing' && !to) throw new Error('There is no playlist to choose yet.');
         const { id } = await call('POST', `${base()}/transfers`, {
-          playlistId: playlist.id, platform: chosen(body, 'platform'), destination, toPlaylistId: to && Number(to), reversed: chosen(body, 'order') === 'inverted', itemIds,
+          playlistId: playlist.id, platform: chosen(body, 'platform'), destination, toPlaylistId: to && Number(to), reversed: chosen(body, 'order') === 'inverted', itemIds, copyCover: body.querySelector('#cover')?.checked ?? false,
         });
         location.hash = `#/transfer/${id}`;
       },
@@ -124,24 +133,28 @@ export function dialogs({ app, base, names, reload }) {
     if (!sync && !list.length) { noTarget(); return; }
     const body = el('div', {});
     const order = el('div', {});
+    const coverPlace = el('div', {});
     const current = sync ? (sync.update_mode === 'add_new' ? 'new' : sync.is_reversed ? 'inverted' : 'same') : 'new';
     const fill = () => {
       const likes = sync ? sync.to_kind === 'likes' : chosen(body, 'destination') === 'likes';
+      const to = sync ?? list.find((c) => c.platform_id === chosen(body, 'platform'));
+      const withCover = !likes && (sync ? sync.from_kind === 'playlist' : hasCover(playlist));
+      coverPlace.replaceChildren(withCover ? coverBox(to.can_set_cover, names[sync?.to_platform ?? to.platform_id], sync ? sync.copy_cover : true, 'When the cover changes, the copy gets the new one.') : '');
       order.replaceChildren(radios('order', 'What to update', [['new', 'New songs only', 'Adds songs that are new in the original.'],
         ...(likes ? [] : [['same', 'Same order', 'Checks the order and makes the copy match it.'], ['inverted', 'Inverted order', 'Checks the order and makes the copy the reverse of it.']])], likes ? 'new' : chosen(order, 'order') ?? current));
     };
     if (!sync) {
-      body.append(radios('platform', 'Send to', list.map((c) => [c.platform_id, c.platform, c.display_name]), list[0].platform_id),
+      body.append(radios('platform', 'Send to', list.map((c) => [c.platform_id, c.platform, c.display_name]), list[0].platform_id, fill),
         radios('destination', 'Put the songs in', [['playlist', 'A new playlist', 'The first sync makes it.'], ['likes', 'My likes']], playlist.kind === 'likes' ? 'likes' : 'playlist', fill));
     }
     body.append(radios('frequency', 'How often', [['daily', 'Daily'], ['weekly', 'Weekly'], ['monthly', 'Monthly']], sync?.frequency ?? 'weekly'), order,
-      checkbox('Also remove songs', 'When a song leaves the original, it leaves the copy too. Songs you added to the copy yourself stay.', { id: 'remove', checked: sync?.remove_missing }));
+      checkbox('Also remove songs', 'When a song leaves the original, it leaves the copy too. Songs you added to the copy yourself stay.', { id: 'remove', checked: sync?.remove_missing }), coverPlace);
     if (!sync) body.append(el('p', {}, el('label', { cls: 'label', for: 'first' }, 'First sync (empty means now)'), el('input', { type: 'datetime-local', id: 'first' })));
     fill();
     openDialog({
       title: `Sync “${sync?.playlist ?? playlist.name}”`, body, save: sync ? 'Save' : 'Start syncing',
       onSave: async () => {
-        const options = { frequency: chosen(body, 'frequency'), order: chosen(body, 'order'), removeMissing: body.querySelector('#remove').checked };
+        const options = { frequency: chosen(body, 'frequency'), order: chosen(body, 'order'), removeMissing: body.querySelector('#remove').checked, copyCover: body.querySelector('#cover')?.checked ?? false };
         if (sync) { await call('PATCH', `${base()}/syncs/${sync.id}`, options); await reload(); return; }
         const first = body.querySelector('#first').value;
         await call('POST', `${base()}/syncs`, {
