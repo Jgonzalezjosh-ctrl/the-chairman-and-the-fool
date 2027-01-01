@@ -1,17 +1,20 @@
--- Profiles: names, pictures and the three-profile limit.
+-- Profiles: names, pictures, colour themes and the six-profile limit.
 
 -- name: list_profiles
 -- For the "choose a profile" screen.
-SELECT p.id, p.slot, p.name, pic.updated_at AS picture_updated_at
+SELECT p.id, p.slot, p.name, pic.updated_at AS picture_updated_at,
+       coalesce(pt.premade, 'red') AS theme, pt.theme_id, t.colors AS theme_colors
 FROM profiles p
 LEFT JOIN profile_pictures pic ON pic.profile_id = p.id
+LEFT JOIN profile_themes pt ON pt.profile_id = p.id
+LEFT JOIN themes t ON t.id = pt.theme_id
 ORDER BY p.slot;
 
 -- name: create_profile
--- $1 name. Takes the first free slot. No row back means all three are taken.
+-- $1 name. Takes the first free slot. No row back means all six are taken.
 INSERT INTO profiles (slot, name)
 SELECT s, $1::text
-FROM generate_series(1, 3) AS s
+FROM generate_series(1, 6) AS s
 WHERE NOT EXISTS (SELECT 1 FROM profiles WHERE slot = s)
 ORDER BY s
 LIMIT 1
@@ -31,6 +34,10 @@ INSERT INTO profile_pictures (profile_id, content_type, image)
 VALUES ($1::bigint, $2::text, $3::bytea)
 ON CONFLICT (profile_id) DO UPDATE
 SET content_type = EXCLUDED.content_type, image = EXCLUDED.image, updated_at = now();
+
+-- name: delete_profile_picture
+-- $1 profile
+DELETE FROM profile_pictures WHERE profile_id = $1::bigint;
 
 -- name: delete_profile
 -- $1 profile. Also deletes its connections, saved playlists, syncs and history.

@@ -26,14 +26,14 @@ The account that makes the Spotify app needs Spotify Premium.
 3. Under **Redirect URIs**, add exactly `http://127.0.0.1:8888/callback/spotify`.
 4. Tick **Web API**, accept the terms, and save.
 5. Copy the **Client ID**. The app does not use the Client secret.
-6. Under **User Management**, add the name and Spotify email of the other person.
+6. Under **User Management**, add the name and Spotify email of each other person. Spotify allows five besides you, so six users in all.
 
 ## 4. Get a Google Client ID for YouTube Music
 
 1. Open the [Google Cloud console](https://console.cloud.google.com) and create a project.
 2. Search for **YouTube Data API v3** and press **Enable**.
 3. Open **Google Auth Platform** and press **Get started**. Write an app name and your email, and choose **External**.
-4. Under **Audience**, add both people's Google emails as **Test users**.
+4. Under **Audience**, add the Google email of everyone who will use the app as **Test users**.
 5. Under **Clients**, press **Create client** and choose **Web application**. Under **Authorized redirect URIs**, add exactly `http://127.0.0.1:8888/callback/youtube`, and press **Create**.
 6. Copy the **Client ID** and the **Client secret** right away, because Google shows the secret only once.
 
@@ -50,7 +50,7 @@ Then add a profile, connect its accounts, and choose which playlists to save. To
 ## Good to know
 
 - **Signing in again:** Spotify sign-ins last six months. Google sign-ins last seven days while the Google app is in "Testing". The app shows the date and a **Sign in again** button, and paused transfers continue after it.
-- **YouTube's daily limits:** 100 searches and about 200 added songs a day, shared by both people. A long transfer to YouTube Music pauses and continues the next day while the app is open. Songs the app already matched need no new search.
+- **YouTube's daily limits:** 100 searches and about 200 added songs a day, shared by everyone. A long transfer to YouTube Music pauses and continues the next day while the app is open. Songs the app already matched need no new search.
 - **Syncs** run only while the app is open. One that was missed runs the next time it opens.
 - **Saved copies** are refreshed while an account is connected. Spotify and YouTube do not allow old copies to be kept, so a copy that could not be refreshed in time is deleted (7 days for Spotify, 28 for YouTube). Open the app at least once a week. Your playlists on the platforms are never affected.
 

@@ -13,20 +13,24 @@ async function shrink(file) {
 
 export function dialogs({ app, base, names, reload }) {
   function openProfile(profile) {
+    const mine = profile && profile.id === app.profile?.id;
     const name = el('input', { type: 'text', id: 'name', maxlength: 40, required: true, value: profile?.name ?? '', autocomplete: 'off' });
     const file = el('input', { type: 'file', id: 'picture', accept: 'image/jpeg,image/png,image/webp' });
-    const remove = () => confirmDialog(`Delete ${profile.name}'s profile?`, 'This also deletes its connections, saved playlists, syncs and history. Nothing changes on the platforms.', 'Delete profile', async () => {
+    const remove = () => confirmDialog(`Delete ${profile.name}?`, 'This also deletes this user\'s connections, saved playlists, syncs and history. Nothing changes on the platforms.', 'Delete user', async () => {
       await call('DELETE', `/profiles/${profile.id}`);
-      sessionStorage.removeItem('profile');
+      if (mine) sessionStorage.removeItem('profile');
       await reload();
     });
+    const noPicture = checkbox('Remove the picture');
     openDialog({
-      title: profile ? 'Your profile' : 'New profile', save: 'Save',
+      title: profile ? 'Edit user' : 'New user', save: 'Save',
       body: [el('p', {}, el('label', { cls: 'label', for: 'name' }, 'Name'), name), el('p', {}, el('label', { cls: 'label', for: 'picture' }, 'Picture (optional)'), file),
-        profile && el('div', { cls: 'row' }, button('Switch profile', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), app.isWeb && button('Sign out', async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; }), button('Delete profile', remove, 'plain'))],
+        profile?.picture_updated_at && noPicture,
+        profile && el('div', { cls: 'row' }, mine && button('Switch user', () => { sessionStorage.removeItem('profile'); document.getElementById('dialog').close(); reload(); }), mine && app.isWeb && button('Sign out', async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; }), button('Delete user', remove, 'plain'))],
       onSave: async () => {
         const picture = file.files[0] && await shrink(file.files[0]);
         const saved = profile ? await call('PATCH', `/profiles/${profile.id}`, { name: name.value }) : await call('POST', '/profiles', { name: name.value });
+        if (!picture && noPicture.firstChild.checked) await call('DELETE', `/profiles/${saved.id}/picture`);
         if (picture) await call('PUT', `/profiles/${saved.id}/picture`, picture);
         if (!profile) { sessionStorage.setItem('profile', saved.id); location.hash = '#/connections'; }
         await reload();
@@ -80,7 +84,7 @@ export function dialogs({ app, base, names, reload }) {
 
   const targets = async (playlist) => (await call('GET', `${base()}/connections`))
     .filter((c) => c.status === 'active' && app.configured[c.platform_id] && !(playlist.is_mine && c.platform_id === playlist.platform_id));
-  const noTarget = () => openDialog({ title: 'Connect another platform first', body: el('p', {}, 'This profile needs an account on a different platform to send the songs to.'), save: 'Go to Connections', onSave: async () => { location.hash = '#/connections'; } });
+  const noTarget = () => openDialog({ title: 'Connect another platform first', body: el('p', {}, 'This user needs an account on a different platform to send the songs to.'), save: 'Go to Connections', onSave: async () => { location.hash = '#/connections'; } });
 
   async function openTransfer(playlist, itemIds) {
     const [list, mine] = await Promise.all([targets(playlist), call('GET', `${base()}/playlists`)]);

@@ -40,7 +40,7 @@ app.use((req, res, next) => {
 
 const file = (path) => fileURLToPath(new URL(`../public/${path}`, import.meta.url));
 if (config.isWeb) {
-  for (const path of ['css/app.css', 'icon.svg', 'js/login.js']) app.get(`/${path}`, (req, res) => res.sendFile(file(path)));
+  for (const path of ['css/app.css', 'icon.svg', 'js/login.js', 'js/last-theme.js']) app.get(`/${path}`, (req, res) => res.sendFile(file(path)));
   app.get('/login', (req, res) => (isSignedIn(req) ? res.redirect('/') : res.sendFile(file('login.html'))));
   app.post('/login', express.json({ limit: '2kb' }), signIn);
   app.post('/logout', signOut);
@@ -75,7 +75,7 @@ const server = app.listen(config.port, config.isWeb ? '0.0.0.0' : '127.0.0.1', a
     process.exit(1);
   }
   try {
-    await db.rows('list_profiles');
+    await db.rows('check_tables');
     for (const name of readdirSync(migrations).sort()) await pool.query(readFileSync(new URL(name, migrations), 'utf8'));
   } catch (problem) {
     console.error(problem.code === '42P01'

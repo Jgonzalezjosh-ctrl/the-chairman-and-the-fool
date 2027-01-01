@@ -6,6 +6,7 @@ import { AppError } from './errors.js';
 import { toCsv, toExcel } from './export.js';
 import { getJob, refreshPlaylist, startSaving } from './library.js';
 import { platforms } from './platforms/index.js';
+import { COLORS, isPremade, readable } from '../public/js/themes.js';
 import { cancelRunning, createTransfer, searchForFix } from './transfers.js';
 import { forgetSyncProblem, syncProblem, wake } from './worker.js';
 
@@ -31,18 +32,27 @@ const nameOf = (body) => {
   return name;
 };
 
+// Takes only the known colours, each as #rrggbb.
+const colorsOf = (body) => {
+  const colors = Object.fromEntries(COLORS.map(([key]) => [key, String(body?.colors?.[key] ?? '').toLowerCase()]));
+  if (Object.values(colors).some((c) => !/^#[0-9a-f]{6}$/.test(c))) throw new AppError('Choose every colour.');
+  if (!readable(colors)) throw new AppError('The text is too close to the background to read. Make one of them lighter or darker.');
+  return colors;
+};
+
 api.param('p', (req, res, next, value) => { req.profile = id(value); next(); });
 api.param('id', (req, res, next, value) => { req.itemId = id(value); next(); });
 
 // --- Profiles ---
 api.get('/state', async (req, res) => res.json({
   isWeb: config.isWeb,
+  maxProfiles: 6,
   profiles: await db.rows('list_profiles'),
   configured: Object.fromEntries(Object.values(platforms).map((p) => [p.id, p.isConfigured()])),
 }));
 api.post('/profiles', async (req, res) => {
   const profile = await db.one('create_profile', nameOf(req.body));
-  if (!profile) throw new AppError('All three profiles are taken.', 409);
+  if (!profile) throw new AppError('All six users are taken.', 409);
   res.status(201).json(profile);
 });
 api.patch('/profiles/:p', async (req, res) => res.json(found(await db.one('rename_profile', req.profile, nameOf(req.body)))));
@@ -62,6 +72,29 @@ api.put('/profiles/:p/picture', express.raw({ type: ['image/jpeg', 'image/png', 
   await db.rows('save_profile_picture', req.profile, req.get('content-type').split(';')[0], req.body);
   res.json({});
 });
+
+api.delete('/profiles/:p/picture', async (req, res) => {
+  await db.rows('delete_profile_picture', req.profile);
+  res.json({});
+});
+
+// --- Themes ---
+api.get('/profiles/:p/themes', async (req, res) => res.json(await db.rows('list_themes', req.profile)));
+api.put('/profiles/:p/theme', async (req, res) => {
+  const { premade, themeId } = req.body ?? {};
+  if (!themeId && !isPremade(premade)) throw new AppError('Choose a theme.');
+  found(themeId ? await db.one('use_own_theme', req.profile, id(themeId)) : await db.one('use_premade_theme', req.profile, premade));
+  res.json({});
+});
+api.post('/profiles/:p/themes', async (req, res) => {
+  const theme = await db.one('create_theme', req.profile, nameOf(req.body), colorsOf(req.body));
+  if (!theme) throw new AppError('You can keep up to 20 themes of your own. Delete one first.', 409);
+  await db.rows('use_own_theme', req.profile, theme.id);
+  res.status(201).json(theme);
+});
+api.patch('/profiles/:p/themes/:id', async (req, res) => res.json(found(
+  await db.one('update_theme', req.itemId, req.profile, nameOf(req.body), colorsOf(req.body)))));
+api.delete('/profiles/:p/themes/:id', async (req, res) => res.json(found(await db.one('delete_theme', req.itemId, req.profile))));
 
 // --- Connections ---
 api.get('/profiles/:p/connections', async (req, res) => res.json(await db.rows('list_connections', req.profile)));

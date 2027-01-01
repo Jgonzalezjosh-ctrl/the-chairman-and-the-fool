@@ -2,11 +2,11 @@
 -- Draft v4, 2027-01-01. Host: Neon. Uses only standard PostgreSQL.
 
 -- 1. People ---------------------------------------------------------------
--- The three-profile limit: a profile must sit in slot 1, 2 or 3,
+-- The six-profile limit: a profile must sit in a slot from 1 to 6,
 -- and each slot can be used once. There is no login or password for now.
 CREATE TABLE profiles (
   id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  slot        smallint NOT NULL UNIQUE CHECK (slot BETWEEN 1 AND 3),
+  slot        smallint NOT NULL UNIQUE CHECK (slot BETWEEN 1 AND 6),
   name        text NOT NULL CHECK (length(trim(name)) > 0),
   created_at  timestamptz NOT NULL DEFAULT now()
 );
@@ -17,6 +17,25 @@ CREATE TABLE profile_pictures (
   content_type  text NOT NULL CHECK (content_type IN ('image/jpeg','image/png','image/webp')),
   image         bytea NOT NULL CHECK (octet_length(image) <= 524288),
   updated_at    timestamptz NOT NULL DEFAULT now()
+);
+
+-- Colour themes that a profile made for itself.
+CREATE TABLE themes (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  profile_id  bigint NOT NULL REFERENCES profiles ON DELETE CASCADE,
+  name        text NOT NULL CHECK (length(trim(name)) > 0),
+  colors      jsonb NOT NULL CHECK (jsonb_typeof(colors) = 'object'),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (id, profile_id)
+);
+CREATE INDEX themes_profile_idx ON themes (profile_id);
+
+-- What each profile uses: one of its own themes, or else a premade one.
+CREATE TABLE profile_themes (
+  profile_id  bigint PRIMARY KEY REFERENCES profiles ON DELETE CASCADE,
+  premade     text NOT NULL,
+  theme_id    bigint,
+  FOREIGN KEY (theme_id, profile_id) REFERENCES themes (id, profile_id) ON DELETE SET NULL (theme_id)
 );
 
 -- 2. Platforms and connections --------------------------------------------

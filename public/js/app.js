@@ -1,5 +1,6 @@
 import { dialogs } from './dialogs.js';
-import { avatar, button, call, checkbox, confirmDialog, cover, el, empty, head, icon, length, plural, toast, when } from './ui.js';
+import { COLORS, ORIGINAL, PREMADE, readable, toStyle } from './themes.js';
+import { avatar, button, call, checkbox, confirmDialog, cover, el, empty, head, icon, length, paint, plural, toast, when } from './ui.js';
 
 const root = document.getElementById('app');
 const app = { profiles: [], configured: {}, profile: null, badge: null };
@@ -29,6 +30,7 @@ const FREQUENCY = { daily: 'Daily', weekly: 'Weekly', monthly: 'Monthly' };
 const PAGES = [
   ['library', 'Library', library], ['shared', 'Shared with me', shared], ['transfers', 'Transfers', transfers],
   ['fixes', 'Songs to fix', fixes], ['syncs', 'Automatic syncs', syncs], ['connections', 'Connections', connections],
+  ['users', 'Users', users], ['themes', 'Themes', themes],
 ];
 
 async function library() {
@@ -50,7 +52,7 @@ async function saveMore() {
 
 async function shared() {
   const list = await call('GET', `${base()}/shared`);
-  if (!list.length) return [head('Shared with me'), empty('Nothing shared yet', 'When another profile shares a playlist, it shows here with their picture.')];
+  if (!list.length) return [head('Shared with me'), empty('Nothing shared yet', 'When another user shares a playlist, it shows here with their picture.')];
   return [head('Shared with me'), [...Map.groupBy(list, (p) => p.owner_profile_id)].map(([id, items]) => el('section', {},
     el('h2', { cls: 'owner' }, avatar({ id, name: items[0].owner_name, picture_updated_at: items[0].owner_picture_updated_at }, 34), items[0].owner_name),
     el('div', { cls: 'grid' }, items.map((p) => tile(p, p.platform)))))];
@@ -70,9 +72,9 @@ async function playlist(id) {
     el('div', { cls: 'grow' }, el('div', { cls: 'cut' }, s.title ?? 'Unknown song'), el('div', { cls: 'soft small cut' }, s.artists ?? '', s.kind === 'unavailable' && ' · No longer available', s.kind === 'local_file' && ' · File from a computer')),
     el('div', { cls: 'soft small cut album-name' }, s.album ?? ''), el('span', { cls: 'num small' }, length(s.duration_ms)))));
   const file = (format, label) => el('a', { cls: 'btn', href: `/api${base()}/playlists/${id}/export.${format}`, download: '' }, label);
-  const share = checkbox('Share with the other profiles', 'They can see this playlist and copy it.', {
+  const share = checkbox('Share with the other users', 'They can see this playlist and copy it.', {
     checked: p.is_shared, onchange: async (e) => {
-      try { await call('PATCH', `${base()}/playlists/${id}`, { shared: e.target.checked }); toast(e.target.checked ? 'Shared with the other profiles' : 'No longer shared'); } catch (error) { e.target.checked = !e.target.checked; toast(error.message); }
+      try { await call('PATCH', `${base()}/playlists/${id}`, { shared: e.target.checked }); toast(e.target.checked ? 'Shared with the other users' : 'No longer shared'); } catch (error) { e.target.checked = !e.target.checked; toast(error.message); }
     },
   });
   return [
@@ -159,23 +161,96 @@ async function syncs() {
 
 async function connections() {
   const list = await call('GET', `${base()}/connections`);
-  return [head('Connections'), el('p', { cls: 'soft' }, `These accounts belong to ${app.profile.name}'s profile.`), el('div', { cls: 'list' }, list.map((c) => {
+  return [head('Connections'), el('p', { cls: 'soft' }, `These accounts belong to ${app.profile.name}.`), el('div', { cls: 'list' }, list.map((c) => {
     const connect = (label) => el('a', { cls: 'btn main', href: `/connect/${c.platform_id}?profile=${app.profile.id}` }, label);
     const later = !(c.platform_id in app.configured);
     const noKeys = !later && !app.configured[c.platform_id];
     const on = c.status === 'active';
-    const off = () => confirmDialog(`Disconnect ${c.platform}?`, `This deletes the saved copies of this profile's ${c.platform} playlists and the syncs that copy from them. Nothing changes on ${c.platform}.`, 'Disconnect', async () => { await call('DELETE', `${base()}/connections/${c.platform_id}`); await render(); });
+    const off = () => confirmDialog(`Disconnect ${c.platform}?`, `This deletes the saved copies of this user's ${c.platform} playlists and the syncs that copy from them. Nothing changes on ${c.platform}.`, 'Disconnect', async () => { await call('DELETE', `${base()}/connections/${c.platform_id}`); await render(); });
     return el('div', { cls: 'item' }, el('div', { cls: 'grow' }, el('b', {}, c.platform), el('div', { cls: 'soft small' },
       later ? 'Planned for a later version' : noKeys ? 'The keys are missing. Run the setup again to add them.' : on ? `${c.display_name}${c.sign_in_again_by ? ` · Sign in again by ${when(c.sign_in_again_by)}` : ''}` : c.status === 'needs_sign_in' ? 'The sign-in has ended. Sign in again to continue.' : 'Not connected')),
     !later && !noKeys && el('div', { cls: 'row' }, on && button('Save playlists', () => openChooser([c]), 'main'), on ? button('Disconnect', off) : connect(c.status === 'needs_sign_in' ? 'Sign in again' : 'Connect')));
   }))];
 }
 
+// --- Users ---
+function users() {
+  const full = app.profiles.length >= app.maxProfiles;
+  return [head('Users', !full && button('Add user', () => openProfile(), 'main')),
+    el('p', { cls: 'soft' }, `${app.profiles.length} of ${app.maxProfiles} users. Each one has its own accounts, playlists and theme.`),
+    el('div', { cls: 'list' }, app.profiles.map((p) => el('div', { cls: 'item' }, avatar(p, 48),
+      el('div', { cls: 'grow' }, el('b', {}, p.name), el('div', { cls: 'soft small' }, p.id === app.profile.id ? 'You are here' : '')),
+      el('div', { cls: 'row' }, p.id !== app.profile.id && button('Switch to', () => pick(p)), button('Edit', () => openProfile(p))))))];
+}
+
+// --- Themes ---
+const original = () => ORIGINAL[matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'];
+const premadeColors = (id) => PREMADE.find((t) => t.id === id)?.colors;
+const currentColors = () => app.profile.theme_colors ?? premadeColors(app.profile.theme);
+
+// On the page where the user is chosen, the last used theme stays.
+function applyTheme() {
+  if (!app.profile) return;
+  const colors = currentColors();
+  const style = colors ? toStyle(colors) : null;
+  paint(document.documentElement, style);
+  try { if (style) localStorage.setItem('theme', JSON.stringify(style)); else localStorage.removeItem('theme'); } catch { /* it only makes the next start smoother */ }
+}
+const preview = (colors) => paint(el('div', { cls: 'preview', 'aria-hidden': 'true' },
+  el('div', { cls: 'left' }, [1, 2, 3, 4].map(() => el('i'))),
+  el('div', { cls: 'right' }, el('b', {}, 'Road Trip'), el('div', { cls: 'art' }, el('span'), el('span')), el('span', { cls: 'press' }, 'Transfer'))), toStyle(colors));
+
+async function themes(id) {
+  const own = await call('GET', `${base()}/themes`);
+  if (id) return themeEditor(own.find((t) => t.id === Number(id)));
+  const inUse = (t) => (t.colors && t.own ? t.id === app.profile.theme_id : !app.profile.theme_id && t.id === app.profile.theme);
+  const card = (t) => el('div', { cls: `theme ${inUse(t) ? 'on' : ''}` }, preview(t.colors ?? original()), el('b', {}, t.name),
+    t.id === 'red' && !t.own && el('span', { cls: 'soft small' }, 'Light or dark, like your device'),
+    el('div', { cls: 'row' }, inUse(t) ? el('span', { cls: 'status good grow' }, 'In use') : button('Use', async () => { await call('PUT', `${base()}/theme`, t.own ? { themeId: t.id } : { premade: t.id }); await render(true); }, 'main'),
+      t.own && el('a', { cls: 'btn', href: `#/themes/${t.id}` }, 'Edit'),
+      t.own && button('Delete', () => confirmDialog(`Delete “${t.name}”?`, 'This cannot be undone.', 'Delete', async () => { await call('DELETE', `${base()}/themes/${t.id}`); await render(true); }), 'plain')));
+  return [head('Themes', el('a', { cls: 'btn main', href: '#/themes/new' }, 'Make a theme')),
+    el('p', { cls: 'soft' }, `The theme you choose is only for ${app.profile.name}.`),
+    el('section', {}, el('div', { cls: 'themes' }, PREMADE.map(card))),
+    own.length > 0 && el('section', {}, el('h2', {}, 'Your themes'), el('div', { cls: 'themes' }, own.map((t) => card({ ...t, own: true }))))];
+}
+
+// The whole page shows the colours while they are being chosen. Leaving without saving brings back the theme in use.
+function themeEditor(theme) {
+  const colors = { ...(theme?.colors ?? currentColors() ?? original()) };
+  const name = el('input', { type: 'text', id: 'theme-name', maxlength: 40, required: true, value: theme?.name ?? '', placeholder: 'My theme', autocomplete: 'off' });
+  const problem = el('p', { cls: 'error', role: 'alert' });
+  const inputs = COLORS.map(([key, label, hint]) => [key, el('input', { type: 'color', value: colors[key], oninput: (e) => { colors[key] = e.target.value; show(); } }), label, hint]);
+  const show = () => {
+    paint(document.documentElement, toStyle(colors));
+    problem.textContent = readable(colors) ? '' : 'The text is too close to the background to read. Make one of them lighter or darker.';
+  };
+  const start = el('select', { id: 'start', onchange: (e) => { Object.assign(colors, premadeColors(e.target.value) ?? original()); for (const [key, input] of inputs) input.value = colors[key]; show(); } },
+    el('option', { value: '' }, theme ? 'Its own colours' : 'The theme in use'), PREMADE.map((t) => el('option', { value: t.id }, t.name)));
+  start.addEventListener('change', () => { start.options[0].disabled = true; });
+  queueMicrotask(show);
+  return el('form', { cls: 'editor', onsubmit: async (event) => {
+    event.preventDefault();
+    if (!readable(colors)) return;
+    const body = { name: name.value, colors };
+    try {
+      if (theme) await call('PATCH', `${base()}/themes/${theme.id}`, body); else await call('POST', `${base()}/themes`, body);
+      toast(theme ? 'The theme is saved' : 'The theme is saved and in use');
+      location.hash = '#/themes';
+    } catch (error) { problem.textContent = error.message; }
+  } }, head(theme ? 'Edit theme' : 'Make a theme'), el('p', { cls: 'soft' }, 'The page shows your colours as you choose them. Nothing is saved until you press Save.'),
+  el('p', {}, el('label', { cls: 'label', for: 'theme-name' }, 'Name'), name),
+  el('p', {}, el('label', { cls: 'label', for: 'start' }, 'Start from'), start),
+  el('div', { cls: 'colors' }, inputs.map(([, input, label, hint]) => el('label', {}, input, el('span', {}, label, hint && el('span', { cls: 'soft small' }, el('br'), hint))))),
+  problem, el('div', { cls: 'row' }, el('button', { cls: 'btn main' }, 'Save'), el('a', { cls: 'btn', href: '#/themes' }, 'Cancel')));
+}
+
 // --- Frame ---
-function choose() {
-  return el('div', { cls: 'choose' }, el('h1', {}, 'Who is listening?'), el('div', { cls: 'choose-list' },
-    app.profiles.map((p) => el('button', { type: 'button', cls: 'person', onclick: () => pick(p) }, avatar(p, 130), p.name)),
-    app.profiles.length < 3 && el('button', { type: 'button', cls: 'person', onclick: () => openProfile() }, el('span', { cls: 'avatar add', 'aria-hidden': 'true', style: ['--size', '130px'] }, '+'), 'Add profile')));
+function choose(editing = false) {
+  return el('div', { cls: 'choose' }, el('h1', {}, editing ? 'Who do you want to edit?' : 'Who is listening?'), el('div', { cls: 'choose-list' },
+    app.profiles.map((p) => el('button', { type: 'button', cls: 'person', onclick: () => (editing ? openProfile(p) : pick(p)) }, avatar(p, 130), p.name)),
+    app.profiles.length < app.maxProfiles && el('button', { type: 'button', cls: 'person', onclick: () => openProfile() }, el('span', { cls: 'avatar add', 'aria-hidden': 'true', style: ['--size', '130px'] }, '+'), 'Add user')),
+  app.profiles.length > 0 && button(editing ? 'Done' : 'Edit users', () => root.replaceChildren(choose(!editing))));
 }
 function pick(profile) {
   app.profile = profile;
@@ -189,10 +264,10 @@ function setBadge(n) {
   if (node) { node.textContent = n; node.hidden = !n; }
 }
 function frame(page, content) {
-  return el('div', { cls: 'layout' }, el('div', { cls: 'side' }, el('div', { cls: 'brand' }, el('img', { src: '/icon.svg', alt: '' }), 'The Chairman & The Fool'),
+  return el('div', { cls: 'layout' }, el('div', { cls: 'side' }, el('div', { cls: 'brand' }, el('span', { cls: 'logo' }, icon('transfers')), 'The Chairman & The Fool'),
     el('nav', { 'aria-label': 'Main' }, PAGES.map(([id, label]) => el('a', { href: `#/${id}`, cls: id === page ? 'on' : '', 'aria-current': id === page ? 'page' : null }, icon(id), el('span', {}, label),
       id === 'fixes' && el('span', { cls: 'badge', hidden: !app.badge }, app.badge ?? 0)))),
-    el('button', { type: 'button', cls: 'me', 'aria-label': `${app.profile.name}: profile options`, onclick: () => openProfile(app.profile) }, avatar(app.profile, 36), el('span', {}, el('b', {}, app.profile.name), el('br'), el('span', { cls: 'soft small' }, 'Edit or switch')))),
+    el('button', { type: 'button', cls: 'me', 'aria-label': `${app.profile.name}: user options`, onclick: () => openProfile(app.profile) }, avatar(app.profile, 36), el('span', {}, el('b', {}, app.profile.name), el('br'), el('span', { cls: 'soft small' }, 'Edit or switch')))),
   el('main', {}, content));
 }
 
@@ -205,10 +280,11 @@ async function render(quiet = false) {
   if (state.error) { root.replaceChildren(empty('The app could not open', state.error.message, button('Try again', () => render()))); return; }
   Object.assign(app, state);
   app.profile = app.profiles.find((p) => p.id === Number(sessionStorage.getItem('profile'))) ?? null;
+  applyTheme();
   if (!app.profile) { root.replaceChildren(choose()); return; }
 
   const section = { playlist: 'library', transfer: 'transfers' }[page] ?? page;
-  const show = { playlist: () => playlist(id), transfer: () => transfer(id) }[page] ?? PAGES.find((p) => p[0] === page)?.[2] ?? library;
+  const show = { playlist: () => playlist(id), transfer: () => transfer(id), themes: () => themes(id) }[page] ?? PAGES.find((p) => p[0] === page)?.[2] ?? library;
   if (!quiet) root.replaceChildren(frame(section, el('p', { cls: 'loading' }, 'Loading…')));
   let content;
   try { content = await show(); } catch (error) { content = empty('This did not open', error.message, button('Try again', () => render())); }
@@ -216,6 +292,9 @@ async function render(quiet = false) {
   const y = scrollY;
   root.replaceChildren(frame(section, content));
   if (quiet) scrollTo(0, y);
+  // On a phone the menu is a row that scrolls sideways.
+  const side = document.querySelector('.side');
+  side.scrollLeft = (side.querySelector('a.on')?.offsetLeft ?? 0) - 60;
   if (app.badge == null || page === 'transfer') call('GET', `${base()}/fixes`).then((l) => mine === visit && setBadge(l.length)).catch(() => {});
 }
 

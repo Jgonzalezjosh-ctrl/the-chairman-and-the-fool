@@ -1,7 +1,7 @@
 -- Run this in Neon's SQL Editor to see what the database holds right now.
 -- It only reads. It changes nothing.
 SELECT 'Database size' AS what, pg_size_pretty(pg_database_size(current_database())) AS value
-UNION ALL SELECT 'Profiles (3 at most)', count(*)::text FROM profiles
+UNION ALL SELECT 'Profiles (6 at most)', count(*)::text FROM profiles
 UNION ALL SELECT 'Connected accounts', count(*)::text FROM connections WHERE status = 'active'
 UNION ALL SELECT 'Accounts that need a new sign-in', count(*)::text FROM connections WHERE status = 'needs_sign_in'
 UNION ALL SELECT 'Saved playlists', count(*)::text FROM playlists WHERE kind = 'playlist'
