@@ -15,6 +15,7 @@ Everything for the app's PostgreSQL database, hosted on Neon.
 | [queries/fix-songs.sql](queries/fix-songs.sql) | Fixing songs that were not found |
 | [queries/syncs.sql](queries/syncs.sql) | Daily, weekly and monthly syncs |
 | [queries/cleanup.sql](queries/cleanup.sql) | Refreshing and deleting expired copies |
+| [queries/app.sql](queries/app.sql) | Extra queries for the app's code, such as saving many songs at once |
 
 ## Set it up on Neon
 
