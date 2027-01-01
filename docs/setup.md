@@ -2,7 +2,7 @@
 
 You do this once. Afterwards, double-click `start.bat` to open the app.
 
-Keep every key and the database address private. They go only in the setup window, which saves them in a file named `.env` on this PC.
+Keep every key and the database address private. They go only in the setup window, which saves them on this PC: in a file named `.env` in the app's folder, and in a second copy in `%APPDATA%\The Chairman and The Fool`. With the second copy, a newly downloaded version of the app finds the keys too.
 
 ## 1. Get the app
 
@@ -42,7 +42,7 @@ Google shows a warning that it has not checked the app. That is expected, becaus
 ## 5. Start the app
 
 1. In GitHub Desktop, choose **Repository > Show in Explorer**.
-2. Double-click `start.bat`. The first time, it asks for the keys from steps 2 to 4. Right-click pastes.
+2. Double-click `start.bat`. The first time, it asks for the keys from steps 2 to 4. Right-click pastes. Each key is saved as soon as it works. After that, the app checks the saved keys when it starts, and asks again only for one that does not work.
 3. The app opens at <http://127.0.0.1:8888>. Keep the black window open while you use it, and close it to stop the app.
 
 Then add a profile, connect its accounts, and choose which playlists to save. To use the app without your PC, continue with [docs/deploy.md](deploy.md).
